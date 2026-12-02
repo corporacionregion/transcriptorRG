@@ -490,7 +490,7 @@ const STAGES = () => ['decode', 'model', 'transcribe', ...(S.settings.diarize ? 
 
 function setStage(stage) {
   S.stage = stage;
-  if (S.job) S.job.stageStart = performance.now();
+  if (S.job) { S.job.stageStart = performance.now(); if (stage === 'transcribe') S.job.tBlock = S.job.stageStart; }
   const stages = STAGES();
   const idx = stages.indexOf(stage);
   void idx;
@@ -511,12 +511,48 @@ function onProgress({ done, total }) {
   updateProgressText();
 }
 
+// Avance continuo 0–1: lectura del audio (0–4 %), modelo (4–26 %) y transcripción (26–100 %).
+// Dentro de la transcripción se interpola con la velocidad medida, para que no salte por bloques.
+function computeProgress() {
+  const j = S.job, dur = j.item.duration || 1, now = performance.now();
+  let vp = 0;
+  switch (S.stage) {
+    case 'decode': {
+      const e = (now - (j.stageStart || j.t0)) / 1000;
+      vp = 0.04 * (1 - Math.exp(-e / Math.max(1, dur / 90)));
+      break;
+    }
+    case 'model': {
+      const m = S.model;
+      if (m.total) vp = 0.04 + 0.22 * Math.min(1, m.loaded / m.total);
+      else { const e = (now - (j.stageStart || j.t0)) / 1000; vp = 0.04 + 0.12 * (1 - Math.exp(-e / 4)); }
+      break;
+    }
+    case 'transcribe': {
+      const upto = Math.min(dur, j.upto || 0);
+      const blockLen = Math.max(1, Math.min(dur, upto + (j.blockSec || 60)) - upto);
+      const rate = j.rate || ({ tiny: 4, base: 2, small: 0.8 }[String(S.settings.model).split('-').pop()] ?? 1.5);
+      const since = (now - (j.tBlock ?? j.stageStart ?? j.t0)) / 1000;
+      // se acerca al final del bloque en curso sin alcanzarlo hasta que llegue el texto real
+      const ahead = blockLen * (1 - Math.exp(-(since * rate) / blockLen)) * 0.96;
+      j.est = Math.min(dur, upto + ahead);
+      vp = 0.26 + 0.74 * (j.est / dur);
+      break;
+    }
+    case 'speakers': vp = 1; break;
+    default: vp = 0;
+  }
+  j.vp = Math.min(1, Math.max(j.vp || 0, vp)); // nunca retrocede
+  return j.vp;
+}
+
 function updateProgressText() {
   if (!S.job) return;
   const it = S.job.item, dur = it.duration || 1;
   const el = (performance.now() - (S.job.stageStart || S.job.t0)) / 1000;
   const upto = Math.min(dur, S.job.upto || 0);
-  let pct = Math.round((upto / dur) * 100), text = '';
+  const vp = computeProgress();
+  let text = '';
   switch (S.stage) {
     case 'decode': text = t('pg_decode'); break;
     case 'model':
@@ -529,26 +565,45 @@ function updateProgressText() {
       if (eta > 2) text += ` · ${t('eta', { x: fmtDuration(eta) })}`;
       break;
     }
-    case 'speakers': text = `${t('pg_speakers')} ${fmtTime(el)}`; pct = 100; break;
+    case 'speakers': text = `${t('pg_speakers')} ${fmtTime(el)}`; break;
   }
-  $('#workPct').textContent = S.stage === 'model' && S.model.total ? `${Math.round((S.model.loaded / S.model.total) * 100)} %` : `${pct} %`;
+  $('#workPct').textContent = `${S.job.finished || S.stage === 'speakers' ? 100 : Math.min(99, Math.floor(vp * 100))} %`;
   $('#workPct').classList.toggle('dl', S.stage === 'model');
   $('#workState').textContent = text;
+  feedHive();
+}
+
+// Las celdas se llenan (y salen las abejas) según el avance continuo; donde ya hay texto, con su nivel real.
+function feedHive() {
+  const j = S.job;
+  if (!j?.hive || S.currentId !== j.item.id) return;
+  const n = HU.CELLS, dur = j.item.duration || 1;
+  const filled = Math.min(n, Math.floor((j.vp || 0) * n + 0.0001));
+  if (filled === j.filled && j.lvDirty === false) return;
+  const real = HU.huellaLevels(j.partial, dur, n, Math.min(dur, j.upto || 0));
+  const levels = real.map((lv, i) => (lv != null ? lv : i < filled ? 1 : null));
+  j.filled = filled; j.lvDirty = false;
+  j.hive.setLevels(levels, levels.findIndex((x) => x == null));
 }
 
 // Sin bucles de animación: el texto de progreso se actualiza dos veces por segundo.
 function startSweep() {
   clearInterval(S.rafSweep);
-  S.rafSweep = setInterval(() => { if (S.job) updateProgressText(); else clearInterval(S.rafSweep); }, 500);
+  S.rafSweep = setInterval(() => { if (S.job) updateProgressText(); else clearInterval(S.rafSweep); }, 250);
 }
 
 // ---- Vista en vivo: huella + texto que llega por tramos ----
-function blockSecFor(dur) { return dur <= 300 ? 60 : dur <= 1200 ? 120 : 300; }
+function blockSecFor(dur) { return dur <= 600 ? 45 : dur <= 1800 ? 90 : 150; } // bloques cortos: el avance real llega más seguido
 function onPartial({ jobId, segments, upto }) {
   const j = S.job;
   if (!j || j.id !== jobId) return;
   j.partial.push(...segments);
-  j.upto = upto;
+  const now = performance.now();
+  if (j.tBlock != null && upto > (j.upto || 0)) {
+    const r = (upto - (j.upto || 0)) / Math.max(0.3, (now - j.tBlock) / 1000); // s de audio por s de reloj
+    j.rate = j.rate ? j.rate * 0.5 + r * 0.5 : r;
+  }
+  j.upto = upto; j.tBlock = now;
   if (S.currentId === j.item.id) updateLive();
 }
 function startHive() {
@@ -566,9 +621,7 @@ function startHive() {
 function updateLive() {
   const j = S.job, it = j?.item;
   if (!j || !it || !j.hive) return;
-  const dur = it.duration || 1, upto = Math.min(dur, j.upto || 0);
-  const levels = HU.huellaLevels(j.partial, dur, HU.CELLS, upto);
-  j.hive.setLevels(levels, levels.findIndex((x) => x == null));
+  j.lvDirty = true;
   // últimas frases bajo la colmena
   const lines = j.partial.filter((x) => x.text.trim()).slice(-3);
   const box = $('#workLines');
@@ -613,7 +666,8 @@ async function startProcessing() {
 async function processItem(item) {
   item.state = 'working'; item.error = null;
   const jobId = uid();
-  S.job = { id: jobId, item, t0: performance.now(), stageStart: performance.now(), blocks: null, partial: [], upto: 0 };
+  S.stage = null;
+  S.job = { id: jobId, item, t0: performance.now(), stageStart: performance.now(), blocks: null, partial: [], upto: 0, blockSec: blockSecFor(item.duration) };
   selectItem(item.id);
   startHive();
   setStage('decode');
@@ -651,7 +705,7 @@ async function processItem(item) {
     if (S.settings.saveHistory) scheduleSave(item, true);
     if (!segments.length) toast(t('toast_empty'), 'warn');
     // espera a que la última abeja se pose antes de mostrar el resultado
-    S.job.upto = item.duration;
+    S.job.upto = item.duration; S.job.vp = 1; S.job.finished = true;
     if (S.job.hive && S.currentId === item.id) {
       updateLive();
       await S.job.hive.settle(3500);

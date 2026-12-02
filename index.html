@@ -68,7 +68,13 @@
         <strong id="workName" class="work-name"></strong>
         <span id="workCount" class="chip" hidden></span>
       </div>
-      <canvas id="hiveCanvas" class="colmena big" role="img" data-i18n-aria="huella_label" aria-label="Colmena"></canvas>
+      <div class="work-stage">
+        <i class="hnd tl"></i><i class="hnd tr"></i><i class="hnd bl"></i><i class="hnd br"></i>
+        <svg class="deco d-cross" viewBox="0 0 120 90" aria-hidden="true"><path d="M0 28h110M0 70h92M44 0v90M82 22v62" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="44" cy="28" r="5"/><circle cx="44" cy="70" r="3.5"/><circle cx="82" cy="70" r="5"/></svg>
+        <svg class="deco d-circle" viewBox="0 0 80 80" aria-hidden="true"><circle cx="34" cy="46" r="26" fill="#99E885"/><path d="M12 12L70 70M22 8L76 62M6 24L58 76" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <svg class="deco d-star" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0C21.5 12 28 18.5 40 20 28 21.5 21.5 28 20 40 18.5 28 12 21.5 0 20 12 18.5 18.5 12 20 0Z" fill="currentColor"/></svg>
+        <canvas id="hiveCanvas" class="colmena big" role="img" data-i18n-aria="huella_label" aria-label="Colmena"></canvas>
+      </div>
       <div class="work-info">
         <div id="workPct" class="work-pct">0 %</div>
         <p id="workState" class="work-state" role="status"></p>

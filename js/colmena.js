@@ -25,6 +25,7 @@ export class Colmena {
     this.reduced = reduced;
     this.cells = cellLayout(RINGS, 1).map((c) => ({ ...c, level: null, h: 0, v: 0, ready: false, pending: false }));
     this.bees = [];
+    this.pops = [];
     this.now = -1;
     this.active = false;
     this.angle = -0.35;
@@ -45,7 +46,9 @@ export class Colmena {
     this.edge = v('--edge', '#1d1b22');
     this.line = v('--line', '#e3d6c8');
     this.yellow = v('--yellow', '#ffd84d');
-    this.levels = [0.12, 0.3, 0.55, 0.8, 1].map((k) => mix(this.surface, this.brand, k));
+    // tonos derivados del mostaza: de miel clara a ocre profundo
+    this.levels = [[246, 232, 184], [240, 212, 118], [228, 182, 56], [216, 162, 32], [190, 130, 18]];
+    this.ink = [74, 50, 8];
   }
 
   fit() {
@@ -134,11 +137,14 @@ export class Colmena {
       if (b.t < 0) { moving = true; continue; }
       if (!b.leaving && b.t >= b.dur) {
         b.cell.ready = true; b.cell.pending = false;
+        if (!this.reduced) { const [bx, by] = this.beePos({ ...b, t: b.dur }); this.pop(bx, by); }
         b.leaving = { t: 0, dx: (Math.random() - 0.5) * 2, dy: -1 - Math.random() };
       }
       if (b.leaving) b.leaving.t += dt;
       moving = true;
     }
+    for (const p of this.pops) { p.t += dt; moving = true; }
+    this.pops = this.pops.filter((p) => p.t < 0.8);
     this.bees = this.bees.filter((b) => !b.leaving || b.leaving.t < 0.9);
     this.draw();
     if (moving) this.raf = requestAnimationFrame((n) => this.frame(n));
@@ -149,19 +155,34 @@ export class Colmena {
   }
 
   draw() {
-    const { ctx, s } = this;
-    ctx.clearRect(0, 0, this.W, this.H);
-    // sombra de la base
-    ctx.fillStyle = 'rgba(0,0,0,.05)';
-    ctx.beginPath(); ctx.ellipse(this.cx, this.cy + s * 0.5, s * (RINGS + 0.9) * 1.75, s * (RINGS + 0.9) * 0.95, 0, 0, TAU); ctx.fill();
+    const { ctx, s, W, H } = this;
+    ctx.clearRect(0, 0, W, H);
+    // manchas de color detrás del vidrio (neomaximalismo): se ven a través de las celdas
+    const px = Math.cos(this.angle * 2) * s * 0.4, py = Math.sin(this.angle * 2) * s * 0.25;
+    const blob = (x, y, r, col) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+    blob(this.cx - s * 4.2 + px, this.cy - s * 1.2 + py, s * 4.4, 'rgba(254,144,232,.55)');
+    blob(this.cx + s * 4.4 - px, this.cy - s * 0.4, s * 4.6, 'rgba(192,247,254,.9)');
+    blob(this.cx + s * 0.6, this.cy + s * 2.6 + py, s * 4.2, 'rgba(153,232,133,.55)');
+    blob(this.cx - s * 1.0, this.cy - s * 3.2 - py, s * 3.4, 'rgba(247,203,70,.6)');
+    // base de vidrio
+    const R = s * (RINGS + 0.9);
+    const gb = ctx.createRadialGradient(this.cx, this.cy + s * 0.2, R * 0.2, this.cx, this.cy + s * 0.5, R * 1.8);
+    gb.addColorStop(0, 'rgba(255,255,255,.62)'); gb.addColorStop(1, 'rgba(255,255,255,.14)');
+    const sg = ctx.createRadialGradient(this.cx, this.cy + s * 0.8, R * 0.4, this.cx, this.cy + s * 0.8, R * 1.8); // sombra suave
+    sg.addColorStop(0, 'rgba(34,24,8,.20)'); sg.addColorStop(1, 'rgba(34,24,8,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(this.cx, this.cy + s * 0.8, R * 1.8, R * 0.95, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = gb;
+    ctx.beginPath(); ctx.ellipse(this.cx, this.cy + s * 0.5, R * 1.75, R * 0.95, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(34,24,8,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
     const order = this.cells.map((c, i) => ({ c, i, d: this.project(c.x, c.y, 0)[1] })).sort((a, b) => a.d - b.d);
     for (const { c, i } of order) this.drawCell(c, i);
     for (const b of this.bees) this.drawBee(b);
+    this.drawPops();
   }
 
   drawCell(c, i) {
-    const { ctx } = this;
-    const r = 0.94; // radio del hexágono (deja una junta entre celdas)
+    const { ctx, s } = this;
+    const r = 0.9; // hexágono algo más chico: juntas redondeadas y limpias
     const h = c.ready ? Math.max(0, c.h) : 0;
     const base = [], top = [];
     for (let k = 0; k < 6; k++) {
@@ -169,39 +190,67 @@ export class Colmena {
       const x = c.x + r * Math.cos(a), y = c.y + r * Math.sin(a);
       base.push(this.project(x, y, 0)); top.push(this.project(x, y, h));
     }
+    ctx.lineJoin = 'round';
     const filled = c.ready && c.level != null;
     const col = filled ? this.levels[c.level] : null;
+    const poly = (pts) => { ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); };
     if (filled && h > 0.02) {
-      // caras laterales visibles (las que miran hacia quien observa)
+      // caras laterales de vidrio: más opacas abajo, translúcidas arriba
       for (let k = 0; k < 6; k++) {
         const n = (k + 1) % 6;
         const na = Math.PI / 6 + ((k + 0.5) * Math.PI) / 3 + this.angle;
         if (Math.sin(na) <= 0.02) continue;
-        ctx.beginPath();
-        ctx.moveTo(...top[k]); ctx.lineTo(...top[n]); ctx.lineTo(...base[n]); ctx.lineTo(...base[k]); ctx.closePath();
-        ctx.fillStyle = css(shade(col, 0.72 + 0.16 * Math.cos(na + 0.6)));
-        ctx.fill();
-        ctx.strokeStyle = this.edge; ctx.lineWidth = 1.2; ctx.stroke();
+        const side = shade(col, 0.86 + 0.14 * Math.cos(na + 0.6));
+        const yT = Math.min(top[k][1], top[n][1]), yB = Math.max(base[k][1], base[n][1]);
+        const g = ctx.createLinearGradient(0, yT, 0, yB);
+        g.addColorStop(0, css(mix(side, [255, 255, 255], 0.25), 0.62)); g.addColorStop(1, css(side, 0.92));
+        poly([top[k], top[n], base[n], base[k]]);
+        ctx.fillStyle = g; ctx.fill();
+        // reflejo vertical fino en la arista (borde de vidrio)
+        ctx.beginPath(); ctx.moveTo(...top[k]); ctx.lineTo(...base[k]);
+        ctx.strokeStyle = 'rgba(34,24,8,.38)'; ctx.lineWidth = 0.9; ctx.stroke();
       }
     }
-    ctx.beginPath();
-    top.forEach((p, k) => (k ? ctx.lineTo(...p) : ctx.moveTo(...p)));
-    ctx.closePath();
+    poly(top);
     if (filled) {
-      ctx.fillStyle = css(col); ctx.fill();
-      ctx.strokeStyle = this.edge; ctx.lineWidth = 1.4; ctx.stroke();
-      // brillo de miel en la cara superior
-      if (c.level >= 2) {
-        ctx.beginPath();
-        ctx.moveTo(...top[3]); ctx.lineTo(...top[4]);
-        ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
-      }
+      const cx = (top[0][0] + top[3][0]) / 2, cy = (top[0][1] + top[3][1]) / 2;
+      const g = ctx.createRadialGradient(cx - s * 0.3, cy - s * 0.25, 1, cx, cy, s * 1.1);
+      g.addColorStop(0, css(mix(col, [255, 255, 255], 0.55), 0.95)); g.addColorStop(1, css(col, 0.9));
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = 'rgba(34,24,8,.55)'; ctx.lineWidth = 1; ctx.stroke();
+      // destello de vidrio (curvo, arriba a la izquierda)
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.28, cy - s * 0.14, s * 0.34, s * 0.12, -0.5, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fill();
     } else if (i === this.now) {
       const pulse = 0.5 + 0.5 * Math.sin(this.t * 5);
-      ctx.fillStyle = this.yellow; ctx.globalAlpha = 0.45 + 0.4 * pulse; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.setLineDash([4, 3]); ctx.strokeStyle = this.edge; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(255,208,70,${0.25 + 0.35 * pulse})`; ctx.fill();
+      ctx.strokeStyle = 'rgba(34,24,8,.6)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
     } else {
-      ctx.strokeStyle = this.line; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.34)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(34,24,8,.26)'; ctx.lineWidth = 0.8; ctx.stroke();
+    }
+  }
+
+  // Chispas y corazoncitos cuando una abeja se posa
+  pop(x, y) {
+    const n = 5;
+    for (let k = 0; k < n; k++) this.pops.push({ x, y, a: -Math.PI / 2 + (k - (n - 1) / 2) * 0.55 + (Math.random() - 0.5) * 0.3, sp: 26 + Math.random() * 26, t: 0, kind: k % 2 ? 'heart' : 'star', sz: 3 + Math.random() * 2 });
+  }
+
+  drawPops() {
+    const { ctx } = this;
+    for (const p of this.pops) {
+      const u = p.t / 0.8; if (u >= 1) continue;
+      const x = p.x + Math.cos(p.a) * p.sp * u, y = p.y + Math.sin(p.a) * p.sp * u - 10 * u;
+      ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 1 - u * u; ctx.scale(1 - u * 0.3, 1 - u * 0.3);
+      if (p.kind === 'heart') {
+        const z = p.sz; ctx.fillStyle = '#ff6f91';
+        ctx.beginPath(); ctx.moveTo(0, z * 0.9); ctx.bezierCurveTo(-z * 1.6, -z * 0.2, -z * 0.7, -z * 1.4, 0, -z * 0.4); ctx.bezierCurveTo(z * 0.7, -z * 1.4, z * 1.6, -z * 0.2, 0, z * 0.9); ctx.fill();
+      } else {
+        const z = p.sz * 1.3; ctx.fillStyle = '#fff4b8'; ctx.strokeStyle = '#f2b705'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? z * 0.35 : z; const a = (k * Math.PI) / 4 - Math.PI / 2; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
@@ -214,36 +263,49 @@ export class Colmena {
     }
     const u = Math.min(1, Math.max(0, b.t / b.dur));
     const e = 1 - Math.pow(1 - u, 3);
-    const mx = (b.from.x + tx) / 2 + b.bend, my = Math.min(b.from.y, ty) - 60;
+    const mx = (b.from.x + tx) / 2 + b.bend, my = Math.max(14, Math.min(b.from.y, ty) - 60);
     const x = (1 - e) * (1 - e) * b.from.x + 2 * (1 - e) * e * mx + e * e * tx;
     const y = (1 - e) * (1 - e) * b.from.y + 2 * (1 - e) * e * my + e * e * ty + Math.sin(this.t * 12 + b.phase) * 2;
     const dx = 2 * (1 - e) * (mx - b.from.x) + 2 * e * (tx - mx), dy = 2 * (1 - e) * (my - b.from.y) + 2 * e * (ty - my);
     return [x, y, dx, dy];
   }
 
+  // Abeja abstracta: una gota de vidrio con alitas y una estela de luz que se desvanece.
   drawBee(b) {
     if (b.t < 0) return;
     const { ctx } = this;
     const [x, y, dx, dy] = this.beePos(b);
-    const z = Math.max(5, this.s * 0.5); // tamaño de la abeja
+    const z = Math.max(10, this.s * 0.8);
+    const tr = (b.trail ||= []);
+    if (!tr.length || Math.hypot(tr[tr.length - 1][0] - x, tr[tr.length - 1][1] - y) > 2.5) { tr.push([x, y]); if (tr.length > 16) tr.shift(); }
+    // estela
+    for (let k = 0; k < tr.length - 1; k++) {
+      const u = (k + 1) / tr.length;
+      ctx.fillStyle = `rgba(240,180,41,${0.32 * u * u})`;
+      ctx.beginPath(); ctx.arc(tr[k][0], tr[k][1], z * (0.12 + 0.3 * u), 0, TAU); ctx.fill();
+    }
     ctx.save();
     ctx.translate(x, y);
+    // resplandor
+    const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, z * 1.5);
+    gl.addColorStop(0, 'rgba(255,214,90,.5)'); gl.addColorStop(1, 'rgba(255,214,90,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, z * 1.5, 0, TAU); ctx.fill();
+    // alitas de vidrio (aletean perpendiculares al rumbo)
     ctx.rotate(Math.atan2(dy, dx));
-    // alas (aleteo)
-    const flap = 0.55 + 0.45 * Math.abs(Math.sin(this.t * 38 + b.phase));
-    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.strokeStyle = this.edge; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(-z * 0.1, -z * 0.55, z * 0.42, z * 0.5 * flap, -0.4, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(-z * 0.1, z * 0.55, z * 0.42, z * 0.5 * flap, 0.4, 0, TAU); ctx.fill(); ctx.stroke();
-    // cuerpo con franjas
-    ctx.beginPath(); ctx.ellipse(0, 0, z * 0.75, z * 0.45, 0, 0, TAU);
-    ctx.fillStyle = '#ffd84d'; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = '#1d1b22';
-    for (const sx of [-0.35, 0.05]) ctx.fillRect(sx * z, -z, z * 0.2, z * 2);
-    ctx.restore();
-    ctx.lineWidth = 1.3; ctx.strokeStyle = this.edge; ctx.stroke();
-    // cabeza
-    ctx.beginPath(); ctx.arc(z * 0.78, 0, z * 0.28, 0, TAU); ctx.fillStyle = '#1d1b22'; ctx.fill();
+    const flap = 0.35 + 0.65 * Math.abs(Math.sin(this.t * 30 + b.phase));
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.strokeStyle = 'rgba(34,24,8,.28)'; ctx.lineWidth = 0.7;
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(-z * 0.15, sgn * z * 0.5 * flap + sgn * z * 0.2, z * 0.5, z * 0.24 * flap + 1, sgn * -0.5, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    // cuerpo: gota brillante con una franja
+    ctx.beginPath(); ctx.arc(0, 0, z * 0.42, 0, TAU);
+    const g = ctx.createRadialGradient(-z * 0.15, -z * 0.15, 0, 0, 0, z * 0.5);
+    g.addColorStop(0, '#fff6c2'); g.addColorStop(0.55, '#f7c531'); g.addColorStop(1, '#d99a14');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(92,58,10,.55)'; ctx.fillRect(-z * 0.12, -z, z * 0.16, z * 2); ctx.restore();
+    ctx.strokeStyle = 'rgba(34,24,8,.55)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.rotate(-Math.atan2(dy, dx));
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.ellipse(-z * 0.14, -z * 0.17, z * 0.13, z * 0.07, -0.6, 0, TAU); ctx.fill();
     ctx.restore();
   }
 }
