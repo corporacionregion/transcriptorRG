@@ -187,7 +187,23 @@ function setDrawer(open) {
 }
 const drawerOpen = () => $('#drawer').classList.contains('open');
 
+// Onda al pulsar botones (solo si hay movimiento activado)
+function bindRipple() {
+  document.addEventListener('pointerdown', (e) => {
+    if (!motionOn()) return;
+    const el = e.target.closest('.btn, .icon-btn, .menu .mi, .chip');
+    if (!el || el.disabled) return;
+    const r = el.getBoundingClientRect();
+    const dot = document.createElement('span');
+    dot.className = 'rip';
+    dot.style.left = `${e.clientX - r.left}px`; dot.style.top = `${e.clientY - r.top}px`;
+    dot.style.setProperty('--rs', String(Math.ceil(Math.max(r.width, r.height) / 5)));
+    el.appendChild(dot);
+    setTimeout(() => dot.remove(), 650);
+  }, { passive: true });
+}
 function bindNav() {
+  bindRipple();
   $('#btnHelp').addEventListener('click', () => $('#dlgHelp').showModal());
   $('#btnHistory').addEventListener('click', () => showView(activeView() === 'history' ? 'transcribe' : 'history'));
   $('#btnSettings').addEventListener('click', () => setDrawer(!drawerOpen()));
