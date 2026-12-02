@@ -48,7 +48,7 @@ function prepCanvas(canvas) {
 }
 
 // Forma de onda con progreso de reproducción, silencios y un barrido animado opcional (mientras se transcribe).
-export function drawWave(canvas, peaks, { progress = 0, silences = [], duration = 0, sweep = null } = {}) {
+export function drawWave(canvas, peaks, { progress = 0, silences = [], duration = 0, sweep = null, markers = [], spans = [] } = {}) {
   const { ctx, w, h } = prepCanvas(canvas);
   if (!w || !h) return;
   const base = cssVar('--wave'), played = cssVar('--accent'), silent = cssVar('--silence');
@@ -78,6 +78,23 @@ export function drawWave(canvas, peaks, { progress = 0, silences = [], duration 
   if (progress > 0 && progress < 1 && sweep == null) {
     ctx.fillStyle = played;
     ctx.fillRect(Math.round(progress * w) - 1, 0, 2, h);
+  }
+  if (duration && sweep == null) {
+    // extractos: franja de color en la base
+    for (const sp of spans) {
+      ctx.fillStyle = sp.color;
+      ctx.fillRect((sp.s / duration) * w, h - 4, Math.max(2, ((sp.e - sp.s) / duration) * w), 4);
+    }
+    // marcadores: línea y banderita
+    const flag = cssVar('--danger');
+    for (const m of markers) {
+      const x = Math.round((m.t / duration) * w);
+      ctx.fillStyle = flag;
+      ctx.fillRect(x, 0, 2, h);
+      ctx.beginPath();
+      ctx.moveTo(x + 2, 0); ctx.lineTo(x + 12, 5); ctx.lineTo(x + 2, 10);
+      ctx.closePath(); ctx.fill();
+    }
   }
 }
 

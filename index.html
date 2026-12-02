@@ -125,6 +125,7 @@
             <select id="selRate" data-i18n-aria="rate" aria-label="Velocidad">
               <option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
             </select>
+            <button id="btnMarker" class="btn small" type="button" data-i18n-title="marker_add_title" title="Poner un marcador en este momento (Alt+M)">⚑ <span data-i18n="marker_add">Marcar</span></button>
           </div>
 
           <div class="toolbar" role="toolbar" data-i18n-aria="toolbar" aria-label="Herramientas">
@@ -139,7 +140,12 @@
               <select id="selView"><option value="sentences" data-i18n="view_sentences">Frases</option><option value="paragraphs" data-i18n="view_paragraphs">Párrafos</option></select>
             </label>
             <label class="check inline"><input type="checkbox" id="chkTs"> <span data-i18n="timestamps">Marcas de tiempo</span></label>
+            <span class="sep" aria-hidden="true"></span>
+            <button id="btnCorr" class="btn small" type="button" aria-pressed="false" data-i18n-title="corr_title_btn" title="Modo corrección (Alt+K)">✎ <span data-i18n="corr_btn">Corrección</span></button>
             <span class="grow"></span>
+            <button id="btnOpts" class="btn small icon" type="button" aria-pressed="false" data-i18n-title="opts_toggle" title="Mostrar u ocultar las opciones de la izquierda">◧</button>
+            <button id="btnSide" class="btn small icon" type="button" aria-pressed="true" data-i18n-title="side_toggle" title="Mostrar u ocultar el panel lateral (Alt+B)">◨</button>
+            <button id="btnFocus" class="btn small icon" type="button" aria-pressed="false" data-i18n-title="focus_toggle" title="Modo enfoque: pantalla completa para corregir (Alt+Z)">⛶</button>
             <button id="btnCopy" class="btn small" type="button" data-i18n-title="copy_title" title="Copiar (Alt+C)"><span data-i18n="copy">Copiar</span></button>
             <div class="menu-wrap">
               <button id="btnExport" class="btn small primary" type="button" aria-haspopup="true" aria-expanded="false"><span data-i18n="export">Exportar</span> ▾</button>
@@ -150,8 +156,25 @@
                 <button role="menuitem" data-fmt="md">Markdown (.md)</button>
                 <button role="menuitem" data-fmt="srt">Subtítulos (.srt)</button>
                 <button role="menuitem" data-fmt="vtt">Subtítulos (.vtt)</button>
+                <hr>
+                <button role="menuitem" data-fmt="tpl" data-i18n="exp_tpl">Documento institucional…</button>
+                <button role="menuitem" data-fmt="ext-docx" data-i18n="exp_ext_docx">Ficha de extractos (.docx)</button>
+                <button role="menuitem" data-fmt="ext-csv" data-i18n="exp_ext_csv">Ficha de extractos (.csv)</button>
+                <button role="menuitem" data-fmt="ext-pdf" data-i18n="exp_ext_pdf">Ficha de extractos (PDF)</button>
               </div>
             </div>
+          </div>
+
+          <div id="corrBar" class="corrbar" hidden>
+            <strong data-i18n="corr_title">✎ Modo corrección</strong>
+            <button id="corrPrev" class="btn small" type="button" data-i18n-title="corr_prev_t" title="Frase anterior (Alt+↑)">↑ <span data-i18n="corr_prev">Anterior</span></button>
+            <button id="corrRepeat" class="btn small" type="button" data-i18n-title="corr_repeat_t" title="Repetir esta frase (Alt+R)">↺ <span data-i18n="corr_repeat">Repetir</span></button>
+            <button id="corrNext" class="btn small primary" type="button" data-i18n-title="corr_next_t" title="Frase siguiente (Alt+↓ o Ctrl+Enter)">↓ <span data-i18n="corr_next">Siguiente</span></button>
+            <label class="check inline" data-i18n-title="corr_loop_t" title="Repetir la frase en bucle (Alt+L)"><input type="checkbox" id="corrLoop"> <span data-i18n="corr_loop">Bucle</span></label>
+            <label class="inline-field"><span data-i18n="corr_rewind">Al reanudar, retroceder</span>
+              <select id="corrRewind"><option value="0">0 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select></label>
+            <span class="corr-progress"><span class="hbar"><span id="corrFill" class="fill"></span></span><span id="corrCount" class="muted-text"></span></span>
+            <button id="corrExit" class="btn small ghost" type="button" data-i18n-aria="close" aria-label="Cerrar">✕</button>
           </div>
 
           <div id="findBar" class="findbar" hidden>
@@ -165,19 +188,65 @@
             <button id="findClose" class="btn small" type="button" data-i18n-aria="close" aria-label="Cerrar">✕</button>
           </div>
 
-          <div id="transcript" class="transcript"></div>
-
-          <details id="sensPanel" class="sens">
-            <summary><span data-i18n="sens_title">🛡 Datos sensibles</span> <span id="sensCount" class="badge muted"></span></summary>
-            <p class="hint" data-i18n="sens_hint">Busca teléfonos, correos, documentos, direcciones y nombres que aparezcan después de «me llamo», «señor», «doña»… y los que añadas en Ajustes. Es una ayuda, no una garantía: revisa siempre el texto antes de compartirlo.</p>
-            <div class="row wrap">
-              <button id="btnSensScan" class="btn small" type="button" data-i18n="sens_scan">Buscar datos sensibles</button>
-              <button id="btnSensAll" class="btn small" type="button" data-i18n="sens_all">Marcar todo</button>
-              <button id="btnSensNone" class="btn small" type="button" data-i18n="sens_none">Desmarcar todo</button>
-              <button id="btnSensMask" class="btn small danger" type="button" disabled data-i18n="sens_mask">Ocultar marcados</button>
+          <div class="work" id="work">
+            <div class="work-main">
+              <div id="transcript" class="transcript"></div>
             </div>
-            <ul id="sensList" class="sens-list"></ul>
-          </details>
+            <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-aria="splitter" aria-label="Cambiar el ancho del panel lateral"></div>
+            <aside id="side" class="side" data-i18n-aria="side_label" aria-label="Panel lateral">
+              <div class="side-tabs" role="tablist">
+                <button role="tab" data-tab="marks" aria-selected="true">⚑ <span data-i18n="tab_marks">Marcadores</span> <em id="cntMarks" class="badge muted"></em></button>
+                <button role="tab" data-tab="quotes" aria-selected="false">❝ <span data-i18n="tab_quotes">Extractos</span> <em id="cntQuotes" class="badge muted"></em></button>
+                <button role="tab" data-tab="sens" aria-selected="false">🛡 <span data-i18n="tab_sens">Sensibles</span> <em id="sensCount" class="badge muted"></em></button>
+                <button role="tab" data-tab="summary" aria-selected="false">📊 <span data-i18n="tab_summary">Resumen</span></button>
+              </div>
+              <div class="side-body">
+                <section id="pane-marks" class="pane" role="tabpanel">
+                  <div class="row wrap"><button id="btnMarkerSide" class="btn small primary" type="button">⚑ <span data-i18n="marker_here">Marcar aquí</span></button></div>
+                  <p class="hint" data-i18n="marker_hint">Un marcador es una señal en un momento del audio («min 12: denuncia sobre el presupuesto»). Aparece como banderita en la onda.</p>
+                  <ul id="markerList" class="mini-list"></ul>
+                  <h3 class="side-h" data-i18n="notes_title">Notas por frase</h3>
+                  <p class="hint" data-i18n="notes_hint">Usa el 💬 junto a una frase para dejarle un comentario. Las notas no salen en los documentos.</p>
+                  <ul id="noteList" class="mini-list"></ul>
+                </section>
+
+                <section id="pane-quotes" class="pane" role="tabpanel" hidden>
+                  <p class="hint" data-i18n="quotes_hint">Selecciona texto en la transcripción y elige un tipo (o Alt+1…4). Con ellos se arma la ficha de extractos.</p>
+                  <div id="kindBtns" class="kind-btns"></div>
+                  <ul id="quoteList" class="mini-list"></ul>
+                  <div class="row wrap">
+                    <button id="btnExtDocx" class="btn small" type="button" data-i18n="exp_ext_docx">Ficha de extractos (.docx)</button>
+                    <button id="btnExtCsv" class="btn small" type="button" data-i18n="exp_ext_csv">Ficha de extractos (.csv)</button>
+                  </div>
+                </section>
+
+                <section id="sensPanel" class="pane" role="tabpanel" hidden>
+                  <p class="hint" data-i18n="sens_hint">Busca teléfonos, correos, documentos, direcciones y nombres que aparezcan después de «me llamo», «señor», «doña»… y los que añadas en Ajustes. Es una ayuda, no una garantía: revisa siempre el texto antes de compartirlo.</p>
+                  <div class="row wrap">
+                    <button id="btnSensScan" class="btn small" type="button" data-i18n="sens_scan">Buscar datos sensibles</button>
+                    <button id="btnSensAll" class="btn small" type="button" data-i18n="sens_all">Marcar todo</button>
+                    <button id="btnSensNone" class="btn small" type="button" data-i18n="sens_none">Desmarcar todo</button>
+                  </div>
+                  <ul id="sensList" class="sens-list"></ul>
+                  <div class="row wrap sens-actions">
+                    <button id="btnSensMask" class="btn small danger" type="button" disabled data-i18n="sens_mask">Ocultar marcados</button>
+                    <button id="btnPseudo" class="btn small danger" type="button" disabled data-i18n="pseudo_btn">Seudonimizar marcados</button>
+                  </div>
+                  <label id="pseudoSpkWrap" class="check" hidden><input type="checkbox" id="chkPseudoSpk" checked> <span data-i18n="pseudo_spk">También cambiar los nombres de los hablantes</span></label>
+                  <p class="hint" data-i18n="pseudo_hint">«Ocultar» pone [NOMBRE]. «Seudonimizar» pone Persona A, Persona B… siempre igual para la misma persona, y te da una tabla para poder volver al original. Esa tabla no se guarda en el navegador: descárgala y guárdala en un lugar seguro.</p>
+                  <div class="row wrap">
+                    <button id="btnPseudoCsv" class="btn small" type="button" disabled data-i18n="pseudo_csv">Descargar tabla de equivalencias</button>
+                    <button id="btnPseudoReset" class="btn small ghost" type="button" disabled data-i18n="pseudo_reset">Empezar tabla nueva</button>
+                  </div>
+                </section>
+
+                <section id="pane-summary" class="pane" role="tabpanel" hidden>
+                  <div id="sumBody"></div>
+                  <button id="btnSumStats" class="btn small" type="button" data-i18n="sum_more">Ver estadísticas completas</button>
+                </section>
+              </div>
+            </aside>
+          </div>
         </div>
       </section>
     </div>
@@ -276,10 +345,52 @@
         <button id="btnWipe" class="btn danger" type="button" data-i18n="set_wipe">Borrar historial, ajustes y estadísticas</button>
       </div>
     </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h3 data-i18n="team_title">Diccionario del equipo y copias de seguridad</h3>
+        <p class="hint" data-i18n="team_hint">Cada persona guarda su diccionario en su propio navegador. Compártanlo como archivo para que todo el equipo escriba igual los nombres, lugares y siglas.</p>
+        <div class="row wrap">
+          <button id="btnDictExport" class="btn small" type="button" data-i18n="dict_export">Exportar diccionario</button>
+          <button id="btnDictImport" class="btn small" type="button" data-i18n="dict_import">Importar y unir…</button>
+          <button id="btnDictTeam" class="btn small" type="button" data-i18n="dict_team">Traer el del equipo</button>
+        </div>
+        <p class="hint" data-i18n="dict_team_hint">«Traer el del equipo» lee el archivo diccionario-equipo.txt de esta página. Ese archivo es público: no pongas ahí nombres de personas ni datos sensibles.</p>
+        <hr class="soft">
+        <div class="row wrap">
+          <button id="btnBackup" class="btn small primary" type="button" data-i18n="backup_btn">Descargar copia de seguridad</button>
+          <button id="btnRestore" class="btn small" type="button" data-i18n="restore_btn">Restaurar copia…</button>
+        </div>
+        <label class="check"><input type="checkbox" id="chkBackupItems" checked> <span data-i18n="backup_items">Incluir el historial de transcripciones</span></label>
+        <p class="hint" data-i18n="backup_hint">La copia es un archivo con tu diccionario, tus palabras sensibles, algunos ajustes y, si lo eliges, el texto del historial. Contiene texto de entrevistas: guárdala como cualquier documento confidencial.</p>
+        <input type="file" id="fileDict" accept=".txt,.dic,text/plain" hidden>
+        <input type="file" id="fileBackup" accept=".json,application/json" hidden>
+      </div>
+      <div class="panel">
+        <h3 data-i18n="tpl_set_title">Documentos institucionales</h3>
+        <div class="field"><label for="setTplProject" data-i18n="tpl_project">Proyecto</label><input id="setTplProject" type="text" autocomplete="off"></div>
+        <div class="field"><label for="setTplCity" data-i18n="tpl_city">Ciudad</label><input id="setTplCity" type="text" autocomplete="off"></div>
+        <div class="field"><label for="setTplResp" data-i18n="tpl_resp">Responsable (quien entrevista o elabora)</label><input id="setTplResp" type="text" autocomplete="off"></div>
+        <div class="field"><label for="setTplContact" data-i18n="tpl_contact">Correo de contacto para solicitudes sobre datos personales</label><input id="setTplContact" type="text" autocomplete="off"></div>
+        <div class="field"><label for="setTplConsent" data-i18n="tpl_consent">Texto del consentimiento</label>
+          <textarea id="setTplConsent" rows="6" spellcheck="true"></textarea></div>
+        <div class="row wrap">
+          <button id="btnConsentReset" class="btn small ghost" type="button" data-i18n="tpl_consent_reset">Volver al texto base</button>
+        </div>
+        <p class="hint" data-i18n="tpl_consent_hint">El texto base es un borrador. Que lo revise quien lleve el tema jurídico y de datos personales en la Corporación antes de usarlo con personas. Puedes escribir {org} y {contacto} para que se completen solos.</p>
+        <div class="field"><label data-i18n="tpl_logo">Logo (aparece en el encabezado)</label>
+          <div class="row wrap"><img id="logoPrev" class="logo-prev" alt="" hidden>
+            <button id="btnLogo" class="btn small" type="button" data-i18n="tpl_logo_pick">Elegir imagen…</button>
+            <button id="btnLogoClear" class="btn small ghost" type="button" hidden data-i18n="tpl_logo_clear">Quitar</button></div>
+          <input type="file" id="fileLogo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></div>
+        <p class="hint" data-i18n="tpl_logo_hint">La imagen se queda en este navegador. Usa PNG o JPG sencillo.</p>
+      </div>
+    </div>
   </section>
 </main>
 
 <div id="dropOverlay" class="drop-overlay" hidden><div><span aria-hidden="true">⬇</span><strong data-i18n="drop_here">Suelta tus audios aquí</strong></div></div>
+<div id="selTools" class="sel-tools" role="toolbar" hidden></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
 <dialog id="dlgHelp">
@@ -292,6 +403,12 @@
       <li><kbd>Alt</kbd>+<kbd>C</kbd> <span data-i18n="sc_copy">Copiar la transcripción</span></li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> <span data-i18n="sc_undo">Deshacer / rehacer</span></li>
       <li><kbd>Ctrl</kbd>+<span data-i18n="sc_click">clic en una frase</span> <span data-i18n="sc_click2">Ir a ese momento del audio</span></li>
+      <li><kbd>Alt</kbd>+<kbd>M</kbd> <span data-i18n="sc_marker">Poner un marcador en este momento</span></li>
+      <li><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>4</kbd> <span data-i18n="sc_kinds">Marcar el texto seleccionado: cita, hecho, compromiso, denuncia</span></li>
+      <li><kbd>Alt</kbd>+<kbd>K</kbd> <span data-i18n="sc_corr">Modo corrección</span></li>
+      <li><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="sc_corr_nav">En corrección: frase anterior / siguiente (también Ctrl+Enter)</span></li>
+      <li><kbd>Alt</kbd>+<kbd>R</kbd> <kbd>L</kbd> <span data-i18n="sc_corr_rl">En corrección: repetir la frase / bucle</span></li>
+      <li><kbd>Alt</kbd>+<kbd>B</kbd> <kbd>Z</kbd> <span data-i18n="sc_panels">Panel lateral / modo enfoque</span></li>
       <li><kbd>?</kbd> <span data-i18n="sc_help">Abrir esta ayuda</span></li>
     </ul>
     <p class="hint" data-i18n="help_tip">Puedes corregir el texto directamente: haz clic en cualquier frase y escribe.</p>
@@ -318,6 +435,31 @@
       <div id="spkAssignOpts" class="chips"></div>
     </div>
     <div class="dlg-actions"><button class="btn primary" value="ok" data-i18n="save">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgTpl">
+  <form method="dialog" id="tplForm">
+    <h2 data-i18n="tpl_title">Documento institucional</h2>
+    <div class="field"><label for="tplKey" data-i18n="tpl_type">Tipo de documento</label>
+      <select id="tplKey"><option value="acta" data-i18n="tpl_acta">Acta de reunión</option><option value="entrevista" data-i18n="tpl_entrevista">Entrevista</option><option value="testimonio" data-i18n="tpl_testimonio">Testimonio con consentimiento</option></select></div>
+    <div class="grid-form">
+      <div class="field" data-f="project"><label for="tplProject" data-i18n="tpl_project">Proyecto</label><input id="tplProject" type="text" autocomplete="off"></div>
+      <div class="field" data-f="date"><label for="tplDate" data-i18n="tpl_date">Fecha</label><input id="tplDate" type="date"></div>
+      <div class="field" data-f="place"><label for="tplPlace" data-i18n="tpl_place">Lugar</label><input id="tplPlace" type="text" autocomplete="off"></div>
+      <div class="field" data-f="city"><label for="tplCity2" data-i18n="tpl_city">Ciudad</label><input id="tplCity2" type="text" autocomplete="off"></div>
+    </div>
+    <div class="field" data-f="topic"><label for="tplTopic" data-i18n="tpl_topic">Tema</label><input id="tplTopic" type="text" autocomplete="off"></div>
+    <div class="field" data-f="responsible"><label for="tplResp2" data-i18n="tpl_resp">Responsable (quien entrevista o elabora)</label><input id="tplResp2" type="text" autocomplete="off"></div>
+    <div class="field" data-f="people"><label for="tplPeople" id="tplPeopleLbl" data-i18n="tpl_people">Participantes (uno por línea)</label><textarea id="tplPeople" rows="3" spellcheck="false"></textarea></div>
+    <div class="field" data-f="contact"><label for="tplContact2" data-i18n="tpl_contact">Correo de contacto para solicitudes sobre datos personales</label><input id="tplContact2" type="text" autocomplete="off"></div>
+    <fieldset class="checks-box" data-f="checks"><legend data-i18n="tpl_checks">Autorizaciones marcadas de antemano</legend><div id="tplChecks"></div>
+      <small data-i18n="tpl_checks_hint">Déjalas sin marcar si la persona va a decidir en papel.</small></fieldset>
+    <div class="field"><label data-i18n="tpl_format">Formato</label>
+      <div class="chips"><label class="chip-radio"><input type="radio" name="tplFmt" value="docx" checked> Word (.docx)</label>
+      <label class="chip-radio"><input type="radio" name="tplFmt" value="pdf"> PDF</label></div></div>
+    <p class="hint" data-i18n="tpl_note">Incluye el logo y el encabezado de la Corporación. Los extractos marcados llenan los compromisos y la tabla de citas. Los datos personales de esta ventana no se guardan.</p>
+    <div class="dlg-actions"><button class="btn ghost" value="cancel" data-i18n="cancel">Cancelar</button><button class="btn primary" value="ok" data-i18n="tpl_make">Generar</button></div>
   </form>
 </dialog>
 

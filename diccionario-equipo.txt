@@ -1,0 +1,7 @@
+# Diccionario del equipo (público). Una línea por entrada.
+# «mal escrito => correcto» reemplaza; una palabra sola fija cómo se escribe.
+# No pongas nombres de personas ni datos sensibles: este archivo lo puede ver cualquiera.
+mega obras => megaobras
+mega obra => megaobra
+Corporación Región
+veeduría ciudadana

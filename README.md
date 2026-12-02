@@ -12,17 +12,27 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 - Estadísticas: palabras, ritmo, silencios, quién habla, temas a lo largo del audio, nube de palabras y uso personal.
 - Historial local opcional (solo texto, nunca audio) con búsqueda y etiquetas.
 - Exportar a TXT, Word, PDF (diálogo de impresión), Markdown, SRT y VTT.
+- Espacio de trabajo en paneles: onda fija arriba, texto al centro y panel lateral (notas, extractos, datos sensibles, resumen) que se redimensiona y se oculta; modo enfoque a pantalla completa.
+- Marcadores sobre la onda (Alt+M o doble clic) y notas por frase.
+- Modo corrección (Alt+K): bucle por frase, retroceso al reanudar, avance con una tecla y progreso de frases revisadas.
+- Extractos destacados por tipo (cita, hecho verificable, compromiso, denuncia) con ficha en Word, PDF o CSV.
+- Seudonimización consistente (Persona A, B…) con tabla de equivalencias que se descarga y nunca se guarda en el navegador.
+- Diccionario del equipo (importar, exportar, y `diccionario-equipo.txt` público de esta página) y copias de seguridad en un archivo.
+- Documentos institucionales (acta, entrevista, testimonio con consentimiento) en Word o PDF, con logo y encabezado de la Corporación.
 - Tema claro/oscuro, alto contraste, tamaño de letra, animaciones opcionales, interfaz en español e inglés.
 
 ## Estructura
 - `index.html`, `css/styles.css`: interfaz.
 - `js/main.js`: lógica de la interfaz. `js/worker.js`: modelo (corre fuera del hilo principal).
 - `js/analysis.js`: funciones puras (estadísticas, datos sensibles, diccionario…), con pruebas en `tests/`.
+- `js/features.js`: paneles, marcadores, corrección, extractos, seudonimización, respaldo y plantillas. `js/extras.js` y `js/templates.js`: su lógica pura, con pruebas.
 - `js/store.js`, `js/exporters.js`, `js/audio.js`, `js/i18n.js`.
+- `diccionario-equipo.txt`: diccionario compartido (es público: sin nombres de personas ni datos sensibles).
 
-## Pruebas del módulo de análisis
+## Pruebas
 ```
 node tests/analysis.test.mjs
+node tests/extras.test.mjs
 ```
 
 ## Nota

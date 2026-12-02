@@ -6,6 +6,8 @@ import * as store from './store.js';
 import * as AU from './audio.js';
 import * as EX from './exporters.js';
 import { t, setLang, applyI18n, getLang } from './i18n.js';
+import * as XT from './extras.js';
+import { initFeatures } from './features.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -50,6 +52,8 @@ const S = {
   rafPlay: 0,
   rafSweep: 0,
 };
+// Ganchos de las funciones de trabajo (js/features.js); se llenan en init()
+const F = {};
 const audio = new Audio();
 audio.preload = 'auto';
 
@@ -87,9 +91,8 @@ function applyAppearance() {
   $('#setGapOut').textContent = `${s.paraGap} s`;
 }
 
-function bindSettings() {
+function syncSettings() {
   const s = S.settings;
-  const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
   $('#selLang').value = s.language;
   $('#selModel').value = s.model;
   $('#selEngine').value = s.engine;
@@ -107,6 +110,15 @@ function bindSettings() {
   $('#setPreload').checked = s.preload;
   $('#setDict').value = S.dictText;
   $('#setSensWords').value = s.sensitiveWords;
+  applyAppearance();
+  F.syncControls?.();
+  renderTranscript();
+}
+
+function bindSettings() {
+  const s = S.settings;
+  const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
+  syncSettings();
 
   on('#selLang', 'change', (e) => { s.language = e.target.value; persist(); });
   on('#selModel', 'change', (e) => { s.model = e.target.value; persist(); onModelChoice(); });
@@ -151,6 +163,7 @@ function showView(name, push = true) {
   VIEWS.forEach((v) => $(`#view-${v}`).classList.toggle('active', v === name));
   $$('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === name)));
   if (push) history.replaceState(null, '', `#${name}`);
+  F.onViewChange?.(name);
   if (name === 'stats') renderStats();
   if (name === 'history') renderHistory();
   if (name === 'transcribe') requestAnimationFrame(() => drawCurrentWave());
@@ -259,6 +272,7 @@ function selectItem(id) {
   if (it?.url) { audio.src = it.url; audio.playbackRate = +$('#selRate').value; } else audio.removeAttribute('src');
   S.find = { ranges: [], cur: -1 };
   S.sens = [];
+  F.onSelectItem?.();
   renderQueue();
   renderResult();
   if (activeView() === 'stats') renderStats();
@@ -528,6 +542,7 @@ async function processItem(item) {
       tags: [],
       silence: item.silence ? { count: item.silence.count, total: item.silence.total, ratio: item.silence.ratio } : null,
     };
+    XT.ensureExtras(result);
     if (res.warn) toast(t(`warn_${res.warn}`), 'warn');
     item.result = result; item.state = 'done'; item.dirty = true;
     store.addUsage({ seconds: item.duration, words: basicStats(segments, item.duration).words, proc: res.elapsed });
@@ -590,7 +605,7 @@ function renderResult() {
   const it = current();
   $('#emptyState').hidden = !!it;
   $('#resultBody').hidden = !it;
-  if (!it) { drawCurrentWave(); return; }
+  if (!it) { F.onRenderResult?.(); drawCurrentWave(); return; }
   const r = it.result;
   const nameInput = $('#resName');
   nameInput.value = r?.name ?? it.name.replace(/\.[^.]+$/, '');
@@ -613,6 +628,7 @@ function renderResult() {
   ['#btnFind', '#btnDict', '#btnCopy', '#btnExport', '#chkTs', '#selView', '#btnSensScan'].forEach((s) => { $(s).disabled = !has; });
   $('#btnSpk').hidden = !(r && r.segments.some((s) => s.speaker != null));
   if (!has) closeFind();
+  F.onRenderResult?.();
   updateUndoButtons();
   renderTranscript();
   renderSens();
@@ -628,7 +644,7 @@ function renderTranscript() {
   if (!r.segments.length) { box.append(h('p', { class: 'placeholder', text: t('ph_empty') })); return; }
   const speakerBtn = (id, i) => id == null ? null
     : h('button', { class: `spk spk-${id % 6}`, type: 'button', 'data-i': i, title: t('spk_change'), text: spkName(r, id) });
-  const seg = (s, i) => h('span', { class: 'seg', contenteditable: 'true', spellcheck: 'true', 'data-i': i, role: 'textbox', 'aria-label': t('seg_label') }, s.text);
+  const seg = (s, i) => h('span', { class: `seg${r.reviewed?.[i] ? ' reviewed' : ''}`, contenteditable: 'true', spellcheck: 'true', 'data-i': i, role: 'textbox', 'aria-label': t('seg_label') }, s.text);
   const tsBtn = (sec) => h('button', { class: 'ts-btn', type: 'button', 'data-seek': sec, title: t('seek_here'), 'aria-label': t('seek_here'), disabled: !it.url },
     '▶', ts ? ` ${fmtTime(sec)}` : '');
 
@@ -636,23 +652,24 @@ function renderTranscript() {
   if (S.settings.view === 'paragraphs') {
     for (const p of paragraphs(r.segments, S.settings.paraGap, true)) {
       const para = h('div', { class: 'para' },
-        h('div', { class: 'para-head' }, tsBtn(p.start), speakerBtn(p.speaker, p.indices[0])),
+        h('div', { class: 'para-head' }, tsBtn(p.start), speakerBtn(p.speaker, p.indices[0]), F.noteButton?.(p.indices[0])),
         h('p', {}, ...p.indices.flatMap((i, k) => [k ? ' ' : null, seg(r.segments[i], i)])));
       frag.append(para);
     }
   } else {
-    r.segments.forEach((s, i) => frag.append(h('div', { class: 'row-seg' }, tsBtn(s.start), speakerBtn(s.speaker, i), seg(s, i))));
+    r.segments.forEach((s, i) => frag.append(h('div', { class: 'row-seg' }, tsBtn(s.start), speakerBtn(s.speaker, i), seg(s, i), F.noteButton?.(i))));
   }
   box.append(frag);
   S.activeIdx = -1;
   if (!audio.paused) updateActive(true);
   if (S.find.ranges.length || $('#findInput').value) runFind(true);
+  F.decorate?.();
 }
 
 const spkName = (r, id) => r.speakerNames?.[id] || `${t('speaker')} ${id + 1}`;
 
 // ---- Edición con deshacer / rehacer ----
-const snapshot = (it) => JSON.stringify({ s: it.result.segments, n: it.result.speakerNames });
+const snapshot = (it) => JSON.stringify({ s: it.result.segments, n: it.result.speakerNames, m: it.result.marks, k: it.result.markers, o: it.result.notes });
 function pushUndo() {
   const it = current();
   if (!it?.result) return;
@@ -664,20 +681,21 @@ function pushUndo() {
 function restore(it, snap) {
   const d = JSON.parse(snap);
   it.result.segments = d.s; it.result.speakerNames = d.n;
+  it.result.marks = d.m || []; it.result.markers = d.k || []; it.result.notes = d.o || {};
 }
 function undo() {
   const it = current();
   if (!it?.undo.length) return;
   it.redo.push(snapshot(it));
   restore(it, it.undo.pop());
-  markEdited(it); renderTranscript(); renderSens(); updateUndoButtons();
+  markEdited(it); renderTranscript(); renderSens(); updateUndoButtons(); drawCurrentWave();
 }
 function redo() {
   const it = current();
   if (!it?.redo.length) return;
   it.undo.push(snapshot(it));
   restore(it, it.redo.pop());
-  markEdited(it); renderTranscript(); renderSens(); updateUndoButtons();
+  markEdited(it); renderTranscript(); renderSens(); updateUndoButtons(); drawCurrentWave();
 }
 function updateUndoButtons() {
   const it = current();
@@ -686,6 +704,7 @@ function updateUndoButtons() {
 }
 function markEdited(it) {
   it.dirty = true;
+  F.onEdited?.();
   scheduleSave(it);
   renderQueue();
   const stats = $('#resChips');
@@ -745,7 +764,7 @@ function seekTo(sec, play = false) {
 }
 function togglePlay() {
   if (!current()?.url) return;
-  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+  if (audio.paused) { F.beforeResume?.(); audio.play().catch(() => {}); } else audio.pause();
 }
 function updateActive(scroll) {
   const it = current();
@@ -775,7 +794,7 @@ function drawCurrentWave(sweep = null) {
   if (!it?.peaks || !c || c.offsetParent === null) return;
   AU.drawWave(c, it.peaks, {
     progress: it.duration ? audio.currentTime / it.duration : 0,
-    silences: it.silence?.spans || [], duration: it.duration, sweep,
+    silences: it.silence?.spans || [], duration: it.duration, sweep, ...(F.waveExtras?.() || {}),
   });
 }
 function bindPlayer() {
@@ -784,6 +803,7 @@ function bindPlayer() {
     const tick = () => {
       if (audio.paused) return;
       $('#curTime').textContent = fmtTime(audio.currentTime);
+      F.onTick?.();
       drawCurrentWave(); updateActive(false);
       S.rafPlay = requestAnimationFrame(tick);
     };
@@ -959,11 +979,12 @@ function scanSensitive() {
   const it = current();
   if (!it?.result) return;
   S.sens = detectInSegments(it.result.segments, customSensitive()).map((d) => ({ ...d, checked: true, id: uid() }));
-  $('#sensPanel').open = true;
+  F.openSide?.('sens');
   renderSens();
   if (!S.sens.length) toast(t('sens_none_found'), 'ok');
 }
 function renderSens() {
+  F.onSens?.();
   const list = $('#sensList'), it = current();
   const n = S.sens.length;
   $('#sensCount').textContent = n ? String(n) : '';
@@ -1025,6 +1046,8 @@ async function doExport(fmt) {
   const it = current();
   if (!it?.result) return;
   const r = it.result, o = exportOpts(), base = EX.safeName(r.name);
+  if (fmt === 'tpl') { F.openTemplateDialog?.(); return; }
+  if (fmt.startsWith('ext-')) { F.exportExtracts?.(fmt.slice(4)); return; }
   try {
     if (fmt === 'txt') EX.download(`${base}.txt`, EX.toTXT(r, o));
     else if (fmt === 'srt') EX.download(`${base}.srt`, EX.toSRT(r, o), 'application/x-subrip;charset=utf-8');
@@ -1249,7 +1272,7 @@ function openFromHistory(x) {
   let it = S.queue.find((i) => i.id === x.id);
   if (!it) {
     it = { id: x.id, name: x.name, size: 0, state: 'done', url: null, duration: x.duration, peaks: null, silence: null,
-      result: structuredClone(x), undo: [], redo: [], fromHistory: true, saved: true, dirty: false };
+      result: XT.ensureExtras(structuredClone(x)), undo: [], redo: [], fromHistory: true, saved: true, dirty: false };
     S.queue.push(it);
   }
   showView('transcribe');
@@ -1293,6 +1316,7 @@ function bindGlobal() {
   $('#histSearch').addEventListener('input', () => renderHistory());
 
   document.addEventListener('keydown', (e) => {
+    if (F.onKey?.(e)) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const k = e.key.toLowerCase();
@@ -1312,7 +1336,7 @@ function bindGlobal() {
     if (e.key === '?' && !typing) { e.preventDefault(); $('#dlgHelp').showModal(); }
   });
   window.addEventListener('beforeunload', (e) => {
-    if (S.busy || S.queue.some((i) => i.result && i.dirty)) { e.preventDefault(); e.returnValue = ''; }
+    if (S.busy || S.queue.some((i) => i.result && i.dirty) || F.hasUnsavedBook?.()) { e.preventDefault(); e.returnValue = ''; }
   });
   window.addEventListener('hashchange', () => showView(location.hash.slice(1), false));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawCurrentWave());
@@ -1329,6 +1353,11 @@ function rerenderAll() {
 // ===================== Inicio =====================
 function init() {
   applyAppearance();
+  Object.assign(F, initFeatures({
+    S, $, $$, h, t, toast, confirmDialog, audio, uid,
+    current, pushUndo, markEdited, renderResult, renderTranscript, renderHistory, seekTo, jumpToSegment, drawCurrentWave,
+    rangeInSpan, setHighlight, motionOn, persist, exportOpts, activeView, showView, syncSettings,
+  }));
   bindSettings();
   bindNav();
   bindTranscript();

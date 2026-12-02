@@ -18,6 +18,17 @@ export const DEFAULTS = {
   preload: true,
   saveHistory: false,
   sensitiveWords: '',
+  sideOpen: true,         // panel lateral del resultado
+  sideW: 340,
+  sideTab: 'marks',       // marks | quotes | sens | summary
+  optsOpen: true,         // opciones de la izquierda
+  corrRewind: 2,          // segundos que retrocede al reanudar en modo corrección
+  corrLoop: true,
+  tplProject: '',
+  tplCity: 'Medellín',
+  tplResp: '',
+  tplContact: '',
+  tplConsent: '',         // vacío = texto base
 };
 
 function read(key, fallback) {
@@ -51,6 +62,11 @@ export function addUsage({ seconds, words, proc }) {
   write('tr.usage', u);
   return u;
 }
+// Logo para los documentos institucionales (PNG en base64, solo en este navegador).
+export const loadLogo = () => read('tr.logo', null);
+export const saveLogo = (logo) => write('tr.logo', logo);
+export const clearLogo = () => { try { localStorage.removeItem('tr.logo'); } catch { /* nada */ } };
+
 export const resetUsage = () => write('tr.usage', EMPTY_USAGE);
 
 // ---- IndexedDB ----
@@ -79,5 +95,5 @@ export const clearItems = () => withStore('readwrite', (s) => s.clear());
 
 export async function clearEverything() {
   try { await clearItems(); } catch { /* nada */ }
-  try { ['tr.usage', 'tr.dict', 'tr.settings'].forEach((k) => localStorage.removeItem(k)); } catch { /* nada */ }
+  try { ['tr.usage', 'tr.dict', 'tr.settings', 'tr.logo'].forEach((k) => localStorage.removeItem(k)); } catch { /* nada */ }
 }
