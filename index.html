@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcriptor de audio · local</title>
+<style>
+  :root { --tinta:#1d2433; --suave:#5b6478; --linea:#dfe3ea; --acento:#3b4cca; --fondo:#f6f7fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--tinta); }
+  main { max-width:960px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { margin:0 0 4px; font-size:1.7rem; }
+  .sub { color:var(--suave); margin:0 0 24px; }
+  .aviso { background:#e9f6ee; border:1px solid #bfe3cc; color:#1f5b36; padding:10px 14px; border-radius:10px; font-size:.92rem; margin-bottom:20px; }
+  .grid { display:grid; grid-template-columns:1fr 1.4fr; gap:20px; }
+  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
+  .card { background:#fff; border:1px solid var(--linea); border-radius:14px; padding:18px; }
+  label { display:block; font-weight:600; font-size:.9rem; margin:14px 0 6px; }
+  select, input[type=file] { width:100%; padding:8px; border:1px solid var(--linea); border-radius:8px; font:inherit; background:#fff; }
+  .check { display:flex; gap:8px; align-items:center; font-weight:400; }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 16px; cursor:pointer; }
+  .primario { background:var(--acento); color:#fff; width:100%; margin-top:18px; font-weight:600; }
+  .primario:disabled { opacity:.5; cursor:not-allowed; }
+  .fila { display:flex; gap:8px; margin-top:10px; }
+  .sec { background:#eef0f7; color:var(--tinta); flex:1; }
+  .sec:disabled { opacity:.5; cursor:not-allowed; }
+  #grabar.activo { background:#c62828; color:#fff; }
+  textarea { width:100%; min-height:380px; border:1px solid var(--linea); border-radius:10px; padding:12px; font:inherit; line-height:1.5; resize:vertical; }
+  .estado { font-size:.88rem; color:var(--suave); margin-top:12px; min-height:1.2em; }
+  progress { width:100%; height:8px; margin-top:8px; display:none; }
+  audio { width:100%; margin-top:10px; display:none; }
+  small { color:var(--suave); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎙️ Transcriptor de audio</h1>
+  <p class="sub">Whisper funcionando dentro de tu navegador.</p>
+  <div class="aviso">🔒 El audio se procesa en tu computador y no se envía a ningún servidor. La primera vez se descarga el modelo (entre 80 y 250 MB, según cuál elijas); después queda guardado en el navegador.</div>
+
+  <div class="grid">
+    <section class="card">
+      <label for="archivo">1. Sube un audio</label>
+      <input type="file" id="archivo" accept="audio/*,video/*">
+      <div class="fila"><button class="sec" id="grabar">● Grabar desde el micrófono</button></div>
+      <audio id="reproductor" controls></audio>
+
+      <label for="idioma">2. Idioma</label>
+      <select id="idioma">
+        <option value="spanish" selected>Español</option>
+        <option value="english">Inglés</option>
+        <option value="portuguese">Portugués</option>
+        <option value="">Detectar automáticamente</option>
+      </select>
+
+      <label for="modelo">3. Modelo</label>
+      <select id="modelo">
+        <option value="onnx-community/whisper-base">Base · rápido (~80 MB)</option>
+        <option value="onnx-community/whisper-small" selected>Small · más preciso (~250 MB)</option>
+      </select>
+      <small id="motor"></small>
+
+      <label class="check"><input type="checkbox" id="marcas"> Incluir marcas de tiempo</label>
+
+      <button class="primario" id="transcribir" disabled>Transcribir</button>
+      <progress id="barra" max="100" value="0"></progress>
+      <div class="estado" id="estado">Elige o graba un audio para empezar.</div>
+    </section>
+
+    <section class="card">
+      <label for="salida" style="margin-top:0">Transcripción</label>
+      <textarea id="salida" placeholder="Aquí aparecerá el texto…"></textarea>
+      <div class="fila">
+        <button class="sec" id="copiar" disabled>Copiar</button>
+        <button class="sec" id="bajarTxt" disabled>Descargar .txt</button>
+        <button class="sec" id="bajarSrt" disabled>Descargar .srt</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- El modelo corre en un Web Worker para que la página no se congele -->
+<script id="codigo-worker" type="text/js-worker">
+  import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
+
+  let transcriptor = null, modeloActual = null;
+
+  self.onmessage = async ({ data }) => {
+    try {
+      const { audio, idioma, modelo, gpu } = data;
+      if (!transcriptor || modeloActual !== modelo) {
+        transcriptor = await pipeline("automatic-speech-recognition", modelo, {
+          device: gpu ? "webgpu" : "wasm",
+          dtype: gpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
+          progress_callback: (p) => {
+            if (p.status === "progress") self.postMessage({ tipo: "descarga", archivo: p.file, pct: p.progress });
+          },
+        });
+        modeloActual = modelo;
+      }
+      self.postMessage({ tipo: "estado", texto: "Transcribiendo… (puede tardar varios minutos en audios largos)" });
+      const opciones = { task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: true };
+      if (idioma) opciones.language = idioma;
+      const r = await transcriptor(audio, opciones);
+      self.postMessage({ tipo: "listo", texto: r.text, trozos: r.chunks || [] });
+    } catch (e) {
+      self.postMessage({ tipo: "error", texto: e.message || String(e) });
+    }
+  };
+</script>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const gpu = !!navigator.gpu;
+  $("motor").textContent = gpu
+    ? "⚡ Tu navegador tiene WebGPU: la transcripción será rápida."
+    : "Tu navegador no tiene WebGPU; funcionará, pero más lento. Chrome o Edge actualizados lo aceleran.";
+
+  const worker = new Worker(
+    URL.createObjectURL(new Blob([$("codigo-worker").textContent], { type: "text/javascript" })),
+    { type: "module" }
+  );
+
+  let audioBlob = null, trozos = [];
+
+  function listoParaTranscribir(blob, nombre) {
+    audioBlob = blob;
+    $("reproductor").src = URL.createObjectURL(blob);
+    $("reproductor").style.display = "block";
+    $("transcribir").disabled = false;
+    $("estado").textContent = `Audio listo: ${nombre}`;
+  }
+
+  $("archivo").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (f) listoParaTranscribir(f, f.name);
+  });
+
+  // Grabación con micrófono
+  let grabadora = null, partes = [];
+  $("grabar").addEventListener("click", async () => {
+    if (grabadora && grabadora.state === "recording") { grabadora.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      partes = [];
+      grabadora = new MediaRecorder(stream);
+      grabadora.ondataavailable = (e) => partes.push(e.data);
+      grabadora.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        $("grabar").classList.remove("activo");
+        $("grabar").textContent = "● Grabar desde el micrófono";
+        listoParaTranscribir(new Blob(partes, { type: grabadora.mimeType }), "grabación");
+      };
+      grabadora.start();
+      $("grabar").classList.add("activo");
+      $("grabar").textContent = "■ Detener grabación";
+      $("estado").textContent = "Grabando…";
+    } catch {
+      $("estado").textContent = "No se pudo acceder al micrófono.";
+    }
+  });
+
+  // Whisper necesita audio mono a 16 kHz
+  async function decodificar(blob) {
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+    await ctx.close();
+    if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
+    const a = buffer.getChannelData(0), b = buffer.getChannelData(1), mono = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;
+    return mono;
+  }
+
+  $("transcribir").addEventListener("click", async () => {
+    $("transcribir").disabled = true;
+    $("salida").value = "";
+    ["copiar", "bajarTxt", "bajarSrt"].forEach((id) => ($(id).disabled = true));
+    $("estado").textContent = "Preparando el audio…";
+    try {
+      const audio = await decodificar(audioBlob);
+      $("estado").textContent = "Cargando el modelo…";
+      worker.postMessage({ audio, idioma: $("idioma").value, modelo: $("modelo").value, gpu }, [audio.buffer]);
+    } catch {
+      $("estado").textContent = "No se pudo leer ese archivo. Prueba con MP3, WAV, M4A u OGG.";
+      $("transcribir").disabled = false;
+    }
+  });
+
+  const hora = (s, srt) => {
+    s = Math.max(0, s || 0);
+    const h = String(Math.floor(s / 3600)).padStart(2, "0");
+    const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const sec = String(Math.floor(s % 60)).padStart(2, "0");
+    const ms = String(Math.floor((s % 1) * 1000)).padStart(3, "0");
+    return srt ? `${h}:${m}:${sec},${ms}` : `${h}:${m}:${sec}`;
+  };
+
+  worker.onmessage = ({ data }) => {
+    const barra = $("barra");
+    if (data.tipo === "descarga") {
+      barra.style.display = "block";
+      barra.value = data.pct || 0;
+      $("estado").textContent = `Descargando modelo (solo la primera vez)… ${Math.round(data.pct || 0)}%`;
+    } else if (data.tipo === "estado") {
+      barra.style.display = "none";
+      $("estado").textContent = data.texto;
+    } else if (data.tipo === "listo") {
+      trozos = data.trozos;
+      $("salida").value = $("marcas").checked && trozos.length
+        ? trozos.map((t) => `[${hora(t.timestamp[0])}] ${t.text.trim()}`).join("\n")
+        : data.texto.trim();
+      $("estado").textContent = "✅ Transcripción terminada. Revísala antes de usarla: Whisper puede equivocarse con nombres propios y siglas.";
+      $("transcribir").disabled = false;
+      ["copiar", "bajarTxt"].forEach((id) => ($(id).disabled = false));
+      $("bajarSrt").disabled = !trozos.length;
+    } else if (data.tipo === "error") {
+      barra.style.display = "none";
+      $("estado").textContent = "Error: " + data.texto;
+      $("transcribir").disabled = false;
+    }
+  };
+
+  function descargar(nombre, contenido) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([contenido], { type: "text/plain;charset=utf-8" }));
+    a.download = nombre;
+    a.click();
+  }
+
+  $("copiar").addEventListener("click", () => navigator.clipboard.writeText($("salida").value));
+  $("bajarTxt").addEventListener("click", () => descargar("transcripcion.txt", $("salida").value));
+  $("bajarSrt").addEventListener("click", () => {
+    const srt = trozos.map((t, i) =>
+      `${i + 1}\n${hora(t.timestamp[0], true)} --> ${hora(t.timestamp[1] ?? t.timestamp[0] + 5, true)}\n${t.text.trim()}\n`
+    ).join("\n");
+    descargar("subtitulos.srt", srt);
+  });
+</script>
+</body>
+</html>
