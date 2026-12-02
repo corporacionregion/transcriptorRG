@@ -173,6 +173,11 @@ const ES = {
   set_brand: 'Color de la institución', set_brand_logo: 'Tomar del logo', set_brand_reset: 'Restablecer',
   set_brand_hint: 'Se usa en la huella del audio y en los títulos de los documentos.',
   brand_no_logo: 'Primero sube el logo en «Documentos institucionales».', brand_logo_err: 'No encontré un color claro en el logo.', brand_logo_ok: 'Color tomado del logo: {c}',
+  home_title: '¿Qué audio quieres transcribir?', new_audio: 'Nuevo audio', more: 'Más', focus_label: 'Modo enfoque', settings_title: 'Configuración',
+  hist_notice: 'El historial está activado: se guarda solo el texto de tus transcripciones, en este navegador. Evítalo en computadores compartidos.',
+  hist_notice_ok: 'Entendido', hist_notice_off: 'Desactivar', hist_off_toast: 'Historial desactivado. Puedes volver a activarlo en Configuración.',
+  model_first: 'La primera vez se descarga el modelo de transcripción ({size}); después queda guardado en este navegador.',
+  work_count: 'Audio {a} de {b}',
 };
 
 const EN = {
@@ -345,6 +350,11 @@ const EN = {
   set_brand: 'Organisation colour', set_brand_logo: 'Take from logo', set_brand_reset: 'Reset',
   set_brand_hint: 'Used in the audio fingerprint and in document headings.',
   brand_no_logo: 'Upload the logo under “Institutional documents” first.', brand_logo_err: 'Could not find a clear colour in the logo.', brand_logo_ok: 'Colour taken from the logo: {c}',
+  home_title: 'Which audio do you want to transcribe?', new_audio: 'New audio', more: 'More', focus_label: 'Focus mode', settings_title: 'Settings',
+  hist_notice: 'History is on: only the text of your transcripts is kept, in this browser. Avoid it on shared computers.',
+  hist_notice_ok: 'Got it', hist_notice_off: 'Turn off', hist_off_toast: 'History turned off. You can turn it back on in Settings.',
+  model_first: 'The first time, the transcription model is downloaded ({size}); after that it stays in this browser.',
+  work_count: 'Audio {a} of {b}',
 };
 
 export const STR = { es: ES, en: EN };

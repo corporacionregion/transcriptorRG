@@ -80,6 +80,18 @@ export class Colmena {
 
   setActive(on) { this.active = on; this.kick(); }
 
+  // Promesa que se cumple cuando todas las abejas se posaron y las celdas dejaron de subir.
+  settle(maxMs = 4000) {
+    const t0 = performance.now();
+    return new Promise((res) => {
+      const check = () => {
+        const busy = this.bees.length || this.cells.some((c) => c.level != null && (!c.ready || Math.abs(c.h - HEIGHT[c.level]) > 0.02));
+        if (!busy || performance.now() - t0 > maxMs) res(); else setTimeout(check, 120);
+      };
+      check();
+    });
+  }
+
   launchBee(cell, delay) {
     const side = Math.random();
     const W = this.W, H = this.H;

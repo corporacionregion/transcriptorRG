@@ -1,6 +1,6 @@
 import {
-  basicStats, termFreq, themeTimeline, paragraphs, applyDictionary, parseDictionary, detectInSegments,
-  maskSegments, peaksOf, silenceStats, speakerStats, lastDays, fmtTime, fmtDuration,
+  basicStats, paragraphs, applyDictionary, parseDictionary, detectInSegments,
+  maskSegments, peaksOf, silenceStats, fmtTime, fmtDuration,
 } from './analysis.js';
 import * as store from './store.js';
 import * as AU from './audio.js';
@@ -162,30 +162,87 @@ function bindSettings() {
 }
 
 // ===================== Navegación =====================
-const VIEWS = ['transcribe', 'stats', 'history', 'settings'];
+const VIEWS = ['transcribe', 'history'];
 function showView(name, push = true) {
   if (!VIEWS.includes(name)) name = 'transcribe';
   VIEWS.forEach((v) => $(`#view-${v}`).classList.toggle('active', v === name));
-  $$('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === name)));
-  if (push) history.replaceState(null, '', `#${name}`);
+  $('#btnHistory').setAttribute('aria-pressed', String(name === 'history'));
+  if (push) history.replaceState(null, '', name === 'history' ? '#historial' : location.pathname);
   F.onViewChange?.(name);
-  if (name === 'stats') renderStats();
   if (name === 'history') renderHistory();
   if (name === 'transcribe') requestAnimationFrame(() => drawCurrentWave());
+  updateScreen();
 }
 const activeView = () => VIEWS.find((v) => $(`#view-${v}`).classList.contains('active'));
 
+// ---- Panel de configuración (se desliza desde la derecha) ----
+function setDrawer(open) {
+  const d = $('#drawer');
+  d.classList.toggle('open', open);
+  d.toggleAttribute('inert', !open);
+  d.setAttribute('aria-hidden', String(!open));
+  $('#drawerBack').hidden = !open;
+  $('#btnSettings').setAttribute('aria-expanded', String(open));
+  if (open) setTimeout(() => $('#drawerClose').focus(), 60); else if (d.contains(document.activeElement)) $('#btnSettings').focus();
+}
+const drawerOpen = () => $('#drawer').classList.contains('open');
+
 function bindNav() {
-  const tabs = $$('.tab');
-  tabs.forEach((b, i) => {
-    b.addEventListener('click', () => showView(b.dataset.view));
-    b.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-      n.focus(); showView(n.dataset.view);
-    });
-  });
   $('#btnHelp').addEventListener('click', () => $('#dlgHelp').showModal());
+  $('#btnHistory').addEventListener('click', () => showView(activeView() === 'history' ? 'transcribe' : 'history'));
+  $('#btnSettings').addEventListener('click', () => setDrawer(!drawerOpen()));
+  $('#drawerClose').addEventListener('click', () => setDrawer(false));
+  $('#drawerBack').addEventListener('click', () => setDrawer(false));
+  $('#btnNew').addEventListener('click', newAudio);
+}
+
+// ---- Pantallas del flujo: inicio → colmena → resultado ----
+let screen = '';
+function updateScreen() {
+  const it = current();
+  let scr = 'home';
+  if (S.job && (!it || S.job.item === it)) scr = 'work';
+  else if (it?.result) scr = 'done';
+  const changed = scr !== screen;
+  screen = scr;
+  $('#scrHome').hidden = scr !== 'home';
+  $('#scrWork').hidden = scr !== 'work';
+  $('#scrDone').hidden = scr !== 'done';
+  if (changed) $(`#scr${scr[0].toUpperCase()}${scr.slice(1)}`).classList.add('enter');
+  setTimeout(() => $$('.screen.enter').forEach((e) => e.classList.remove('enter')), 600);
+  $('#btnNew').hidden = !(scr === 'done' || (activeView() === 'history' && !S.job));
+  document.body.dataset.screen = scr;
+  if (scr === 'home') renderHome();
+}
+function newAudio() {
+  if (S.job) return;
+  audio.pause();
+  S.currentId = null;
+  showView('transcribe');
+  renderResult();
+  setTimeout(() => $('#dropzone').focus(), 200);
+}
+function renderHome() {
+  const notice = $('#histNotice');
+  let seen = false;
+  try { seen = !!localStorage.getItem('tr.histNotice'); } catch { /* nada */ }
+  notice.hidden = !S.settings.saveHistory || seen;
+  checkModelCached();
+}
+let modelCachedFor = null;
+async function checkModelCached() {
+  const key = S.settings.model, hint = $('#modelHint');
+  if (modelCachedFor === key) return;
+  let cached = S.model.state === 'ready' && S.model.key === modelKey();
+  try {
+    if (!cached && 'caches' in window) {
+      const c = await caches.open('transformers-cache');
+      cached = (await c.keys()).some((r) => r.url.includes(key.split('/').pop()));
+    }
+  } catch { /* sin acceso a la caché */ }
+  modelCachedFor = key;
+  hint.hidden = cached;
+  hint.textContent = t('model_first', { size: modelSize() });
 }
 
 // ===================== Cola de audios =====================
@@ -231,6 +288,8 @@ async function prepareItem(item) {
   renderQueue();
   updateStartBtn();
   if (S.currentId === item.id) { if (item.url) audio.src = item.url; renderResult(); }
+  if (item.state === 'ready') { clearTimeout(S.startT); S.startT = setTimeout(startProcessing, 350); } // empieza sola; espera un poco por si llegan varios audios juntos
+  else if (item.state === 'error') toast(item.error, 'warn');
 }
 
 function removeItem(id) {
@@ -260,14 +319,10 @@ function renderQueue() {
   }));
   const done = S.queue.filter((i) => i.state === 'done' && i.result).length;
   $('#btnZip').hidden = done < 2;
+  $('.queue-bar').hidden = S.queue.length < 2;
 }
 
-function updateStartBtn() {
-  const ready = S.queue.some((i) => i.state === 'ready');
-  $('#btnStart').disabled = S.busy || !ready;
-  $('#btnStart').hidden = S.busy;
-  $('#btnCancel').hidden = !S.busy;
-}
+function updateStartBtn() { updateScreen(); }
 
 function selectItem(id) {
   S.currentId = id;
@@ -280,7 +335,6 @@ function selectItem(id) {
   F.onSelectItem?.();
   renderQueue();
   renderResult();
-  if (activeView() === 'stats') renderStats();
 }
 
 // ===================== Grabación =====================
@@ -439,8 +493,7 @@ function setStage(stage) {
   if (S.job) S.job.stageStart = performance.now();
   const stages = STAGES();
   const idx = stages.indexOf(stage);
-  $('#stepper').replaceChildren(...stages.map((st, i) =>
-    h('li', { class: i < idx ? 'done' : i === idx ? 'active' : '' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), t(`st_${st}`))));
+  void idx;
   updateProgressText();
 }
 
@@ -459,32 +512,28 @@ function onProgress({ done, total }) {
 }
 
 function updateProgressText() {
-  const box = $('#progressBox');
-  if (!S.job) { box.hidden = true; return; }
-  box.hidden = false;
-  const bar = $('.bar', box), fill = $('#barFill'), txt = $('#progressText');
+  if (!S.job) return;
+  const it = S.job.item, dur = it.duration || 1;
   const el = (performance.now() - (S.job.stageStart || S.job.t0)) / 1000;
-  let pct = null, text = '';
+  const upto = Math.min(dur, S.job.upto || 0);
+  let pct = Math.round((upto / dur) * 100), text = '';
   switch (S.stage) {
     case 'decode': text = t('pg_decode'); break;
     case 'model':
-      if (S.model.total) { pct = (S.model.loaded / S.model.total) * 100; text = `${t('pg_model')} ${dlText()}`; }
-      else text = t('pg_model_prep');
+      text = S.model.total ? `${t('pg_model')} ${dlText()}` : t('pg_model_prep');
       break;
     case 'transcribe': {
       const b = S.job.blocks;
-      if (b && b.total > 1) {
-        pct = (b.done / b.total) * 100;
-        const eta = b.done ? (el / b.done) * (b.total - b.done) : 0;
-        text = `${t('pg_transcribe')} ${b.done}/${b.total}${eta ? ` · ${t('eta', { x: fmtDuration(eta) })}` : ''}`;
-      } else text = `${t('pg_transcribe')} ${fmtTime(el)}`;
+      const eta = b && b.done ? (el / b.done) * (b.total - b.done) : 0;
+      text = upto ? t('live_state', { a: fmtTime(upto), b: fmtTime(dur) }) : t('live_listening');
+      if (eta > 2) text += ` · ${t('eta', { x: fmtDuration(eta) })}`;
       break;
     }
-    case 'speakers': text = `${t('pg_speakers')} ${fmtTime(el)}`; break;
+    case 'speakers': text = `${t('pg_speakers')} ${fmtTime(el)}`; pct = 100; break;
   }
-  bar.classList.toggle('indet', pct == null);
-  fill.style.width = pct == null ? '' : `${clamp(pct, 2, 100)}%`;
-  txt.textContent = text;
+  $('#workPct').textContent = S.stage === 'model' && S.model.total ? `${Math.round((S.model.loaded / S.model.total) * 100)} %` : `${pct} %`;
+  $('#workPct').classList.toggle('dl', S.stage === 'model');
+  $('#workState').textContent = text;
 }
 
 // Sin bucles de animación: el texto de progreso se actualiza dos veces por segundo.
@@ -502,47 +551,29 @@ function onPartial({ jobId, segments, upto }) {
   j.upto = upto;
   if (S.currentId === j.item.id) updateLive();
 }
-function renderLive(box) {
+function startHive() {
   const j = S.job;
-  // la colmena se conserva entre redibujos para no repetir el vuelo de las abejas
-  if (!j.hive) {
-    const cv = h('canvas', { class: 'colmena', role: 'img', 'aria-label': t('huella_label') });
-    j.hive = { el: cv, api: null };
-  }
-  const wrap = h('div', { class: 'live', id: 'live' },
-    h('div', { class: 'live-head' },
-      j.hive.el,
-      h('div', { class: 'live-info' },
-        h('div', { id: 'livePct', class: 'live-pct', text: '0 %' }),
-        h('div', { id: 'liveState', class: 'muted-text', text: t('live_listening') }),
-        h('p', { class: 'hint', text: t('live_hint') }))),
-    h('div', { id: 'liveText', class: 'live-text', 'aria-live': 'polite' }));
-  box.append(wrap);
-  if (!j.hive.api) {
-    j.hive.api = new Colmena(j.hive.el, { reduced: !motionOn() });
-    j.hive.api.setActive(true);
-  } else j.hive.api.fit();
+  j.hive?.destroy();
+  j.hive = new Colmena($('#hiveCanvas'), { reduced: !motionOn() });
+  j.hive.setActive(true);
+  $('#workName').textContent = j.item.name.replace(/\.[^.]+$/, '');
+  const batch = S.batch;
+  $('#workCount').hidden = !batch || batch.total < 2;
+  if (batch) $('#workCount').textContent = t('work_count', { a: batch.index, b: batch.total });
+  $('#workLines').replaceChildren();
   updateLive();
 }
 function updateLive() {
   const j = S.job, it = j?.item;
-  if (!j || !it || !j.hive?.api || !$('#live')) return;
+  if (!j || !it || !j.hive) return;
   const dur = it.duration || 1, upto = Math.min(dur, j.upto || 0);
   const levels = HU.huellaLevels(j.partial, dur, HU.CELLS, upto);
-  const now = levels.findIndex((x) => x == null);
-  j.hive.api.setLevels(levels, now);
-  const pct = Math.round((upto / dur) * 100);
-  $('#livePct').textContent = `${pct} %`;
-  $('#liveState').textContent = upto ? t('live_state', { a: fmtTime(upto), b: fmtTime(dur) }) : t('live_listening');
-  const list = $('#liveText');
-  const shown = list.querySelectorAll('.live-seg').length;
-  const frag = document.createDocumentFragment();
-  j.partial.slice(shown).forEach((s, k) => frag.append(h('p', { class: 'live-seg', style: { '--d': `${Math.min(k, 12) * 40}ms` } },
-    h('span', { class: 'ts-btn', text: fmtTime(s.start) }), ' ', s.text)));
-  $$('.live-ghost', list).forEach((g) => g.remove());
-  list.append(frag);
-  const ghosts = upto < dur ? Math.max(1, Math.min(5, Math.round(((dur - upto) / dur) * 6))) : 0;
-  for (let g = 0; g < ghosts; g++) list.append(h('div', { class: 'live-ghost', style: { width: `${55 + ((g * 37) % 40)}%` } }));
+  j.hive.setLevels(levels, levels.findIndex((x) => x == null));
+  // últimas frases bajo la colmena
+  const lines = j.partial.filter((x) => x.text.trim()).slice(-3);
+  const box = $('#workLines');
+  box.replaceChildren(...lines.map((x, k) => h('p', { class: `wl wl-${lines.length - k}` }, h('span', { class: 'ts-btn', text: fmtTime(x.start) }), ' ', x.text.trim())));
+  updateProgressText();
 }
 function renderResultHuella() {
   const it = current(), r = it?.result, svg = $('#resHuella');
@@ -560,19 +591,22 @@ function renderResultHuella() {
 
 async function startProcessing() {
   if (S.busy) return;
-  const pending = S.queue.filter((i) => i.state === 'ready');
-  if (!pending.length) return;
+  if (!S.queue.some((i) => i.state === 'ready')) return;
   S.busy = true; S.cancelFlag = false;
-  updateStartBtn();
-  let ok = 0;
-  for (const item of pending) {
-    if (S.cancelFlag) break;
-    if (await processItem(item)) ok++;
+  S.batch = { index: 0, total: S.queue.filter((i) => i.state === 'ready').length, first: null };
+  let ok = 0, item;
+  while (!S.cancelFlag && (item = S.queue.find((i) => i.state === 'ready'))) {
+    S.batch.index++;
+    S.batch.total = Math.max(S.batch.total, S.batch.index + S.queue.filter((i) => i.state === 'ready' && i !== item).length);
+    if (await processItem(item)) { ok++; S.batch.first ??= item.id; }
   }
   S.busy = false;
-  updateStartBtn(); renderQueue(); updateProgressText();
+  const first = S.batch.first;
+  S.batch = null;
+  if (first && S.queue.some((i) => i.id === first)) selectItem(first); else { renderResult(); }
+  renderQueue(); updateScreen();
   drawCurrentWave();
-  if (ok) toast(t('toast_done', { n: ok }), 'ok');
+  if (ok > 1) toast(t('toast_done', { n: ok }), 'ok');
   maybePreload();
 }
 
@@ -581,6 +615,7 @@ async function processItem(item) {
   const jobId = uid();
   S.job = { id: jobId, item, t0: performance.now(), stageStart: performance.now(), blocks: null, partial: [], upto: 0 };
   selectItem(item.id);
+  startHive();
   setStage('decode');
   startSweep();
   try {
@@ -615,6 +650,15 @@ async function processItem(item) {
     store.addUsage({ seconds: item.duration, words: basicStats(segments, item.duration).words, proc: res.elapsed });
     if (S.settings.saveHistory) scheduleSave(item, true);
     if (!segments.length) toast(t('toast_empty'), 'warn');
+    // espera a que la última abeja se pose antes de mostrar el resultado
+    S.job.upto = item.duration;
+    if (S.job.hive && S.currentId === item.id) {
+      updateLive();
+      await S.job.hive.settle(3500);
+      $('#scrWork').classList.add('leave');
+      await new Promise((r) => setTimeout(r, motionOn() ? 380 : 0));
+      $('#scrWork').classList.remove('leave');
+    }
     return true;
   } catch (e) {
     console.warn(e);
@@ -623,7 +667,7 @@ async function processItem(item) {
     toast(item.error, 'warn');
     return false;
   } finally {
-    S.job?.hive?.api?.destroy();
+    S.job?.hive?.destroy();
     S.job = null;
     clearInterval(S.rafSweep);
     if (S.currentId === item.id) renderResult();
@@ -634,7 +678,7 @@ async function processItem(item) {
 function cancelProcessing() {
   S.cancelFlag = true;
   if (S.job) S.worker?.postMessage({ type: 'cancel', jobId: S.job.id });
-  $('#progressText').textContent = t('cancelling');
+  $('#workState').textContent = t('cancelling');
 }
 
 // ===================== Diccionario =====================
@@ -648,7 +692,7 @@ function applyDictNow() {
   const it = current();
   if (!it?.result) return;
   const entries = parseDictionary(S.dictText);
-  if (!entries.length) { toast(t('dict_empty'), 'warn'); showView('settings'); return; }
+  if (!entries.length) { toast(t('dict_empty'), 'warn'); setDrawer(true); return; }
   pushUndo();
   let changed = 0;
   it.result.segments = it.result.segments.map((s) => {
@@ -671,9 +715,8 @@ function placeholderFor(it) {
 
 function renderResult() {
   const it = current();
-  $('#emptyState').hidden = !!it;
-  $('#resultBody').hidden = !it;
-  if (!it) { F.onRenderResult?.(); drawCurrentWave(); return; }
+  updateScreen();
+  if (!it) { F.onRenderResult?.(); return; }
   const r = it.result;
   const nameInput = $('#resName');
   nameInput.value = r?.name ?? it.name.replace(/\.[^.]+$/, '');
@@ -708,7 +751,6 @@ function renderTranscript() {
   const it = current(), box = $('#transcript');
   box.replaceChildren();
   if (!it) return;
-  if (!it.result && it.state === 'working' && S.job?.item === it) { renderLive(box); return; }
   if (!it.result) { box.append(h('p', { class: 'placeholder', text: placeholderFor(it) })); return; }
   const r = it.result, ts = S.settings.showTimestamps;
   if (!r.segments.length) { box.append(h('p', { class: 'placeholder', text: t('ph_empty') })); return; }
@@ -1159,6 +1201,13 @@ function bindExport() {
   menu.addEventListener('click', (e) => { const b = e.target.closest('[data-fmt]'); if (b) { close(); doExport(b.dataset.fmt); } });
   document.addEventListener('click', (e) => { if (!menu.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  // Menú «Más»: opciones de uso ocasional
+  const more = $('#moreMenu'), moreBtn = $('#btnMore');
+  const closeMore = () => { more.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); };
+  moreBtn.addEventListener('click', (e) => { e.stopPropagation(); more.hidden = !more.hidden; moreBtn.setAttribute('aria-expanded', String(!more.hidden)); });
+  more.addEventListener('click', (e) => { if (e.target.closest('button.mi')) closeMore(); });
+  document.addEventListener('click', (e) => { if (!more.contains(e.target) && e.target !== moreBtn) closeMore(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(); });
   $('#btnCopy').addEventListener('click', copyText);
   $('#btnZip').addEventListener('click', exportZip);
 }
@@ -1169,78 +1218,7 @@ async function copyText() {
   catch { toast(t('err_copy'), 'warn'); }
 }
 
-// ===================== Estadísticas =====================
-function animateNumber(el, to, decimals = 0) {
-  const fmt = (v) => new Intl.NumberFormat(getLang(), { maximumFractionDigits: decimals, minimumFractionDigits: decimals }).format(v);
-  if (!motionOn()) { el.textContent = fmt(to); return; }
-  const t0 = performance.now(), dur = 700;
-  const tick = (now) => {
-    const k = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - k, 3);
-    el.textContent = fmt(to * e);
-    if (k < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-function statCard(ic, label, value, { sub = '', decimals = 0, text = null } = {}) {
-  const val = h('div', { class: 'val' });
-  if (text != null) val.textContent = text; else animateNumber(val, value, decimals);
-  return h('div', { class: 'card stat' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, icon(ic)),
-    h('div', {}, val, h('div', { class: 'lbl', text: label }), sub ? h('small', { text: sub }) : null));
-}
-
-function renderStats() {
-  const it = current(), r = it?.result;
-  $('#statsEmpty').hidden = !!r;
-  $('#statsBody').hidden = !r;
-  $('#statsName').textContent = r ? r.name : '';
-  if (r) {
-    const st = basicStats(r.segments, it.duration);
-    const cards = $('#statCards');
-    cards.replaceChildren(...[
-      statCard('clock', t('st_duration'), 0, { text: fmtDuration(it.duration) }),
-      statCard('message-circle', t('st_words'), st.words),
-      statCard('bolt', t('st_wpm'), st.wpm),
-      statCard('letter-case', t('st_unique'), st.unique),
-      r.silence ? statCard('volume-off', t('st_silences'), r.silence.count, { sub: `${fmtDuration(r.silence.total)} · ${Math.round(r.silence.ratio * 100)} %` }) : null,
-      statCard('cpu', t('st_proc'), 0, { text: fmtDuration(r.elapsed), sub: r.elapsed ? t('st_speed', { x: (it.duration / r.elapsed).toFixed(1) }) : '' }),
-    ].filter(Boolean));
-
-    // hablantes
-    const sp = speakerStats(r.segments);
-    $('#speakerPanel').hidden = !sp.length;
-    const total = sp.reduce((a, x) => a + x.seconds, 0) || 1;
-    $('#speakerBars').replaceChildren(...sp.map((x) => h('div', { class: 'bar-row' },
-      h('span', { class: `spk spk-${x.id % 6}`, text: spkName(r, x.id) }),
-      h('div', { class: 'hbar' }, h('span', { class: `fill spk-bg-${x.id % 6}`, style: { width: `${(x.seconds / total) * 100}%` } })),
-      h('span', { class: 'bar-val', text: `${fmtDuration(x.seconds)} · ${t('chip_words', { n: nf().format(x.words) })}` }))));
-
-    // temas
-    const bins = clamp(Math.round(it.duration / 60), 4, 10);
-    const tl = themeTimeline(r.segments, it.duration, bins, 3);
-    const maxW = Math.max(1, ...tl.map((b) => b.words));
-    $('#timeline').replaceChildren(...tl.map((b, i) => h('button', {
-      class: 'tl-bin', type: 'button', style: { '--h': (b.words / maxW).toFixed(3), '--i': i },
-      title: `${fmtTime(b.start)} – ${fmtTime(b.end)}`, onclick: () => goToTime(b.start),
-    }, h('span', { class: 'tl-bar' }), h('span', { class: 'tl-time', text: fmtTime(b.start) }),
-      h('span', { class: 'tl-terms' }, ...b.terms.map((x) => h('em', { text: x }))))));
-
-    // nube y top
-    const terms = termFreq(r.segments, 36);
-    const max = terms[0]?.count || 1, min = terms.at(-1)?.count || 1;
-    $('#cloud').replaceChildren(...terms.map((x, i) => h('button', {
-      class: `cloud-term c${i % 5}`, type: 'button',
-      style: { '--s': (0.9 + 1.7 * ((x.count - min) / Math.max(1, max - min))).toFixed(2), '--i': i },
-      title: t('cloud_title', { n: x.count }), onclick: () => { showView('transcribe'); openFind(x.term); },
-    }, x.term)));
-    if (!terms.length) $('#cloud').replaceChildren(h('p', { class: 'hint', text: t('cloud_empty') }));
-    $('#topTerms').replaceChildren(...terms.slice(0, 10).map((x) => h('li', {},
-      h('span', { class: 'tt-word', text: x.term }),
-      h('div', { class: 'hbar' }, h('span', { class: 'fill', style: { width: `${(x.count / max) * 100}%` } })),
-      h('span', { class: 'bar-val', text: String(x.count) }))));
-  }
-  renderUsage();
-}
-
+// ===================== Ir a un momento =====================
 function goToTime(sec) {
   showView('transcribe');
   const it = current();
@@ -1248,47 +1226,6 @@ function goToTime(sec) {
   let idx = it.result.segments.findIndex((s) => s.start >= sec);
   if (idx < 0) idx = it.result.segments.length - 1;
   requestAnimationFrame(() => jumpToSegment(idx));
-}
-
-function renderUsage() {
-  const u = store.loadUsage();
-  $('#usageCards').replaceChildren(
-    statCard('headphones', t('us_audios'), u.audios),
-    statCard('clock-hour-4', t('us_hours'), 0, { text: fmtDuration(u.seconds) }),
-    statCard('message-circle', t('us_words'), u.words),
-    statCard('cpu', t('us_proc'), 0, { text: fmtDuration(u.proc) }));
-  const days = lastDays(u.days, 14);
-  const W = 560, H = 170, pad = 22, bw = W / days.length;
-  const maxMin = Math.max(1, ...days.map((d) => d.seconds / 60));
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', t('usage_14'));
-  days.forEach((d, i) => {
-    const hgt = ((d.seconds / 60) / maxMin) * (H - pad - 18);
-    const x = i * bw + bw * 0.18, w = bw * 0.64;
-    const rect = document.createElementNS(NS, 'rect');
-    rect.setAttribute('x', x); rect.setAttribute('y', H - pad - hgt);
-    rect.setAttribute('width', w); rect.setAttribute('height', Math.max(hgt, d.seconds ? 2 : 1));
-    rect.setAttribute('rx', 4);
-    rect.setAttribute('class', d.seconds ? 'ubar' : 'ubar empty');
-    rect.style.animationDelay = `${i * 30}ms`;
-    const title = document.createElementNS(NS, 'title');
-    title.textContent = `${d.key}: ${fmtDuration(d.seconds)} · ${d.audios}`;
-    rect.append(title);
-    const lab = document.createElementNS(NS, 'text');
-    lab.setAttribute('x', x + w / 2); lab.setAttribute('y', H - 6); lab.setAttribute('text-anchor', 'middle');
-    lab.setAttribute('class', 'ulab'); lab.textContent = d.key.slice(8);
-    svg.append(rect, lab);
-    if (d.seconds && hgt > 14) {
-      const v = document.createElementNS(NS, 'text');
-      v.setAttribute('x', x + w / 2); v.setAttribute('y', H - pad - hgt - 5); v.setAttribute('text-anchor', 'middle');
-      v.setAttribute('class', 'uval'); v.textContent = d.seconds < 600 ? (d.seconds / 60).toFixed(1) : String(Math.round(d.seconds / 60));
-      svg.append(v);
-    }
-  });
-  $('#usageChart').replaceChildren(svg);
 }
 
 // ===================== Historial =====================
@@ -1389,17 +1326,17 @@ function bindGlobal() {
   $('#fileInput').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('#dropzone').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileInput').click(); } });
   $('#btnRecord').addEventListener('click', toggleRecord);
-  $('#btnStart').addEventListener('click', startProcessing);
+  const noticeSeen = () => { try { localStorage.setItem('tr.histNotice', '1'); } catch { /* nada */ } $('#histNotice').hidden = true; };
+  $('#histNoticeOk').addEventListener('click', noticeSeen);
+  $('#histNoticeOff').addEventListener('click', () => { S.settings.saveHistory = false; persist(); $('#chkSave').checked = false; noticeSeen(); toast(t('hist_off_toast')); });
   $('#btnCancel').addEventListener('click', cancelProcessing);
   $('#btnUndo').addEventListener('click', undo);
   $('#btnRedo').addEventListener('click', redo);
   $('#btnDict').addEventListener('click', applyDictNow);
-  $('#btnResetUsage').addEventListener('click', async () => {
-    if (await confirmDialog(t('usage_reset_confirm'), t('usage_reset'))) { store.resetUsage(); renderUsage(); }
-  });
   $('#histSearch').addEventListener('input', () => renderHistory());
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && drawerOpen()) { setDrawer(false); return; }
     if (F.onKey?.(e)) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -1422,7 +1359,7 @@ function bindGlobal() {
   window.addEventListener('beforeunload', (e) => {
     if (S.busy || S.queue.some((i) => i.result && i.dirty) || F.hasUnsavedBook?.()) { e.preventDefault(); e.returnValue = ''; }
   });
-  window.addEventListener('hashchange', () => showView(location.hash.slice(1), false));
+  window.addEventListener('hashchange', () => showView(location.hash === '#historial' ? 'history' : 'transcribe', false));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawCurrentWave());
 }
 
@@ -1430,7 +1367,6 @@ function rerenderAll() {
   applyI18n();
   renderQueue(); renderResult(); renderModelStatus();
   if (S.job) setStage(S.stage);
-  if (activeView() === 'stats') renderStats();
   if (activeView() === 'history') renderHistory();
 }
 
@@ -1457,7 +1393,7 @@ function init() {
   renderQueue();
   renderResult();
   updateStartBtn();
-  showView(location.hash.slice(1) || 'transcribe', false);
+  showView(location.hash === '#historial' ? 'history' : 'transcribe', false);
   // Precarga: el modelo empieza a bajar mientras la persona elige su audio
   setTimeout(maybePreload, 1500);
 }

@@ -26,17 +26,14 @@ export function initFeatures(c) {
     document.documentElement.style.setProperty('--side-w', `${s.sideW}px`);
     $('#work').classList.toggle('no-side', !s.sideOpen);
     $('#btnSide').setAttribute('aria-pressed', String(s.sideOpen));
-    $('#btnOpts').setAttribute('aria-pressed', String(s.optsOpen));
-    $('.layout').classList.toggle('hide-input', !!cur() && !s.optsOpen);
     setTab(s.sideTab, false);
   }
   function setTab(name, save = true) {
-    if (!['marks', 'quotes', 'sens', 'summary'].includes(name)) name = 'marks';
+    if (!['marks', 'quotes', 'sens'].includes(name)) name = 'marks';
     S.settings.sideTab = name;
     $$('.side-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-    const ids = { marks: 'pane-marks', quotes: 'pane-quotes', sens: 'sensPanel', summary: 'pane-summary' };
+    const ids = { marks: 'pane-marks', quotes: 'pane-quotes', sens: 'sensPanel' };
     for (const [k, id] of Object.entries(ids)) $(`#${id}`).hidden = k !== name;
-    if (name === 'summary') renderSummary();
     if (save) c.persist();
   }
   function openSide(tab) {
@@ -59,7 +56,6 @@ export function initFeatures(c) {
   function bindPanels() {
     $$('.side-tabs [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
     $('#btnSide').addEventListener('click', () => { S.settings.sideOpen = !S.settings.sideOpen; applyLayout(); c.persist(); requestAnimationFrame(() => c.drawCurrentWave()); });
-    $('#btnOpts').addEventListener('click', () => { S.settings.optsOpen = !S.settings.optsOpen; applyLayout(); c.persist(); requestAnimationFrame(() => c.drawCurrentWave()); });
     $('#btnFocus').addEventListener('click', () => setFocus(!S.focus));
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.focus && focusedFs) { focusedFs = false; setFocus(false); } });
     const sp = $('#splitter');
@@ -81,7 +77,6 @@ export function initFeatures(c) {
         e.preventDefault(); setW(S.settings.sideW + (e.key === 'ArrowLeft' ? 24 : -24)); c.persist(); c.drawCurrentWave();
       }
     });
-    $('#btnSumStats').addEventListener('click', () => c.showView('stats'));
   }
 
   // ===================== Marcadores y notas =====================
@@ -299,6 +294,7 @@ export function initFeatures(c) {
   // ===================== Resumen =====================
   function renderSummary() {
     const it = cur(), r = it?.result, box = $('#sumBody');
+    if (!box) return;
     if (!r) { box.replaceChildren(h('p', { class: 'hint', text: t('stats_empty') })); return; }
     const st = basicStats(r.segments, it.duration);
     const reviewed = Object.keys(r.reviewed).filter((i) => r.segments[i]).length;
@@ -315,7 +311,6 @@ export function initFeatures(c) {
   function refreshAll() {
     const r = cur()?.result;
     renderMarkers(); renderNotes(); renderQuotes();
-    if (!$('#pane-summary').hidden) renderSummary();
     $('#cntMarks').textContent = r && (r.markers.length + Object.keys(r.notes).length) ? String(r.markers.length + Object.keys(r.notes).length) : '';
     $('#cntQuotes').textContent = r ? String(extractRows().length || '') : '';
     refreshMarkHighlights();
@@ -329,13 +324,12 @@ export function initFeatures(c) {
     clearTimeout(editTimer);
     editTimer = setTimeout(() => {
       refreshMarkHighlights();
-      if (!$('#pane-summary').hidden) renderSummary();
       if (!$('#side').contains(document.activeElement)) { renderQuotes(); }
     }, 180);
   }
   function onRenderResult() {
     const has = !!cur()?.result;
-    ['#btnCorr', '#btnMarker', '#btnMarkerSide', '#btnExtDocx', '#btnExtCsv', '#btnSumStats'].forEach((s) => { $(s).disabled = !has; });
+    ['#btnCorr', '#btnMarker', '#btnMarkerSide', '#btnExtDocx', '#btnExtCsv'].forEach((s) => { $(s).disabled = !has; });
     applyLayout();
     if (!has && corr.on) setCorr(false);
   }

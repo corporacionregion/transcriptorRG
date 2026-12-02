@@ -16,7 +16,7 @@ export const DEFAULTS = {
   showTimestamps: false,
   autoDict: true,
   preload: false,
-  saveHistory: false,
+  saveHistory: true,     // activado por defecto, con aviso la primera vez
   sensitiveWords: '',
   sideOpen: true,         // panel lateral del resultado
   sideW: 340,
@@ -30,7 +30,7 @@ export const DEFAULTS = {
   tplContact: '',
   tplConsent: '',         // vacío = texto base
   brandColor: '#6a4cf0',  // color de la institución (panal y documentos)
-  v: 3,
+  v: 4,
 };
 
 function read(key, fallback) {
@@ -50,6 +50,8 @@ export function loadSettings() {
   if (!saved.v || saved.v < 2) { s.preload = false; }
   // v3: nuevo estilo; el color por defecto anterior pasa al nuevo
   if (!saved.v || saved.v < 3) { if (!saved.brandColor || saved.brandColor.toLowerCase() === '#3a4bd0') s.brandColor = DEFAULTS.brandColor; s.v = 3; }
+  // v4: flujo simplificado; el historial queda activado por defecto (con aviso)
+  if (!saved.v || saved.v < 4) { s.saveHistory = true; s.v = 4; }
   return s;
 }
 export const saveSettings = (s) => write('tr.settings', s);

@@ -9,7 +9,7 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 - Editor del texto con deshacer/rehacer, buscar y reemplazar, diccionario propio y vista por frases o párrafos.
 - Separar hablantes (experimental, hasta 20 min) con nombres editables.
 - Detector de datos sensibles (teléfonos, correos, documentos, direcciones, nombres) con ocultación en un clic.
-- Estadísticas: palabras, ritmo, silencios, quién habla, temas a lo largo del audio, nube de palabras y uso personal.
+- Flujo simple: sueltas el audio y la transcripción empieza sola, con una colmena de abejas que se llena al ritmo del avance y las últimas frases debajo. Al terminar aparecen solo las herramientas de un audio ya transcrito y un botón «Nuevo audio».
 - Historial local opcional (solo texto, nunca audio) con búsqueda y etiquetas.
 - Exportar a TXT, Word, PDF (diálogo de impresión), Markdown, SRT y VTT.
 - Espacio de trabajo en paneles: onda fija arriba, texto al centro y panel lateral (notas, extractos, datos sensibles, resumen) que se redimensiona y se oculta; modo enfoque a pantalla completa.
@@ -28,7 +28,7 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 ## Estructura
 - `index.html`, `css/styles.css`: interfaz.
 - `js/main.js`: lógica de la interfaz. `js/worker.js`: modelo (corre fuera del hilo principal).
-- `js/analysis.js`: funciones puras (estadísticas, datos sensibles, diccionario…), con pruebas en `tests/`.
+- `js/analysis.js`: funciones puras (datos sensibles, diccionario…), con pruebas en `tests/`.
 - `js/features.js`: paneles, marcadores, corrección, extractos, seudonimización, respaldo y plantillas. `js/extras.js` y `js/templates.js`: su lógica pura, con pruebas.
 - `js/colmena.js`: colmena 3D con abejas. `js/huella.js`: huella del audio (SVG). `js/icons.js`: íconos.
 - `js/store.js`, `js/exporters.js`, `js/audio.js`, `js/i18n.js`.
