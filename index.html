@@ -1,240 +1,326 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="auto" data-contrast="normal" data-motion="on">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Transcriptor de audio · local</title>
-<style>
-  :root { --tinta:#1d2433; --suave:#5b6478; --linea:#dfe3ea; --acento:#3b4cca; --fondo:#f6f7fb; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--tinta); }
-  main { max-width:960px; margin:0 auto; padding:32px 20px 60px; }
-  h1 { margin:0 0 4px; font-size:1.7rem; }
-  .sub { color:var(--suave); margin:0 0 24px; }
-  .aviso { background:#e9f6ee; border:1px solid #bfe3cc; color:#1f5b36; padding:10px 14px; border-radius:10px; font-size:.92rem; margin-bottom:20px; }
-  .grid { display:grid; grid-template-columns:1fr 1.4fr; gap:20px; }
-  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
-  .card { background:#fff; border:1px solid var(--linea); border-radius:14px; padding:18px; }
-  label { display:block; font-weight:600; font-size:.9rem; margin:14px 0 6px; }
-  select, input[type=file] { width:100%; padding:8px; border:1px solid var(--linea); border-radius:8px; font:inherit; background:#fff; }
-  .check { display:flex; gap:8px; align-items:center; font-weight:400; }
-  button { font:inherit; border:0; border-radius:10px; padding:10px 16px; cursor:pointer; }
-  .primario { background:var(--acento); color:#fff; width:100%; margin-top:18px; font-weight:600; }
-  .primario:disabled { opacity:.5; cursor:not-allowed; }
-  .fila { display:flex; gap:8px; margin-top:10px; }
-  .sec { background:#eef0f7; color:var(--tinta); flex:1; }
-  .sec:disabled { opacity:.5; cursor:not-allowed; }
-  #grabar.activo { background:#c62828; color:#fff; }
-  textarea { width:100%; min-height:380px; border:1px solid var(--linea); border-radius:10px; padding:12px; font:inherit; line-height:1.5; resize:vertical; }
-  .estado { font-size:.88rem; color:var(--suave); margin-top:12px; min-height:1.2em; }
-  progress { width:100%; height:8px; margin-top:8px; display:none; }
-  audio { width:100%; margin-top:10px; display:none; }
-  small { color:var(--suave); }
-</style>
+<meta name="color-scheme" content="light dark">
+<title>Transcriptor de audio · Corporación Región</title>
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<main>
-  <h1>🎙️ Transcriptor de audio</h1>
-  <p class="sub">Whisper funcionando dentro de tu navegador.</p>
-  <div class="aviso">🔒 El audio se procesa en tu computador y no se envía a ningún servidor. La primera vez se descarga el modelo (entre 80 y 250 MB, según cuál elijas); después queda guardado en el navegador.</div>
+<a class="skip" href="#main" data-i18n="skip">Saltar al contenido</a>
 
-  <div class="grid">
-    <section class="card">
-      <label for="archivo">1. Sube un audio</label>
-      <input type="file" id="archivo" accept="audio/*,video/*">
-      <div class="fila"><button class="sec" id="grabar">● Grabar desde el micrófono</button></div>
-      <audio id="reproductor" controls></audio>
-
-      <label for="idioma">2. Idioma</label>
-      <select id="idioma">
-        <option value="spanish" selected>Español</option>
-        <option value="english">Inglés</option>
-        <option value="portuguese">Portugués</option>
-        <option value="">Detectar automáticamente</option>
-      </select>
-
-      <label for="modelo">3. Modelo</label>
-      <select id="modelo">
-        <option value="onnx-community/whisper-base" selected>Base · más liviano</option>
-        <option value="onnx-community/whisper-small">Small · más preciso, descarga mucho mayor</option>
-      </select>
-      <small id="motor"></small>
-
-      <label class="check"><input type="checkbox" id="marcas"> Incluir marcas de tiempo</label>
-
-      <button class="primario" id="transcribir" disabled>Transcribir</button>
-      <progress id="barra" max="100" value="0"></progress>
-      <div class="estado" id="estado">Elige o graba un audio para empezar.</div>
-    </section>
-
-    <section class="card">
-      <label for="salida" style="margin-top:0">Transcripción</label>
-      <textarea id="salida" placeholder="Aquí aparecerá el texto…"></textarea>
-      <div class="fila">
-        <button class="sec" id="copiar" disabled>Copiar</button>
-        <button class="sec" id="bajarTxt" disabled>Descargar .txt</button>
-        <button class="sec" id="bajarSrt" disabled>Descargar .srt</button>
-      </div>
-    </section>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">🎙️</span>
+    <div>
+      <h1 data-i18n="app_title">Transcriptor de audio</h1>
+      <p class="tag" data-i18n="app_tag">Corporación Región</p>
+    </div>
   </div>
+  <nav class="tabs" role="tablist" data-i18n-aria="nav_label" aria-label="Secciones">
+    <button class="tab" role="tab" data-view="transcribe" aria-selected="true"><span aria-hidden="true">🎙</span> <span data-i18n="nav_transcribe">Transcribir</span></button>
+    <button class="tab" role="tab" data-view="stats" aria-selected="false"><span aria-hidden="true">📊</span> <span data-i18n="nav_stats">Estadísticas</span></button>
+    <button class="tab" role="tab" data-view="history" aria-selected="false"><span aria-hidden="true">🗂</span> <span data-i18n="nav_history">Historial</span></button>
+    <button class="tab" role="tab" data-view="settings" aria-selected="false"><span aria-hidden="true">⚙</span> <span data-i18n="nav_settings">Ajustes</span></button>
+  </nav>
+  <div class="top-actions">
+    <button id="btnTheme" class="icon-btn" type="button" data-i18n-title="theme_btn" title="Cambiar tema">🌓</button>
+    <button id="btnHelp" class="icon-btn" type="button" data-i18n-title="help_btn" title="Ayuda y atajos">?</button>
+  </div>
+</header>
+
+<div class="privacy-strip" role="note">
+  <span aria-hidden="true">🔒</span> <span data-i18n="privacy_note">Tus audios se procesan en este computador y no se envían a ningún servidor.</span>
+</div>
+
+<main id="main" tabindex="-1">
+
+  <!-- ============ TRANSCRIBIR ============ -->
+  <section id="view-transcribe" class="view active" aria-labelledby="tabT">
+    <div class="layout">
+      <aside class="panel input-panel">
+        <h2 class="step" data-i18n="step_audio">1 · Audio</h2>
+
+        <label id="dropzone" class="dropzone" tabindex="0">
+          <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.webm,.mp4,.mov,.mkv" multiple hidden>
+          <span class="dz-icon" aria-hidden="true">⬆</span>
+          <strong data-i18n="dz_title">Arrastra audios aquí</strong>
+          <span class="dz-sub" data-i18n="dz_sub">o haz clic para elegirlos (puedes elegir varios)</span>
+        </label>
+
+        <div class="row">
+          <button id="btnRecord" class="btn ghost" type="button"><span class="rec-dot" aria-hidden="true"></span> <span id="recLabel" data-i18n="rec_start">Grabar con el micrófono</span></button>
+          <span id="recTimer" class="rec-timer" hidden>00:00</span>
+        </div>
+        <canvas id="liveMeter" class="live-meter" hidden aria-hidden="true"></canvas>
+
+        <ul id="queue" class="queue" aria-live="polite"></ul>
+
+        <h2 class="step" data-i18n="step_options">2 · Opciones</h2>
+        <div class="field">
+          <label for="selLang" data-i18n="opt_language">Idioma del audio</label>
+          <select id="selLang">
+            <option value="spanish" data-i18n="lang_es">Español</option>
+            <option value="english" data-i18n="lang_en">Inglés</option>
+            <option value="portuguese" data-i18n="lang_pt">Portugués</option>
+            <option value="french" data-i18n="lang_fr">Francés</option>
+            <option value="" data-i18n="lang_auto">Detectar automáticamente</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="selModel" data-i18n="opt_model">Modelo</label>
+          <select id="selModel">
+            <option value="onnx-community/whisper-tiny" data-i18n="m_tiny">Tiny · el más liviano</option>
+            <option value="onnx-community/whisper-base" data-i18n="m_base">Base · equilibrado (recomendado)</option>
+            <option value="onnx-community/whisper-small" data-i18n="m_small">Small · más preciso, descarga mayor</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="selEngine" data-i18n="opt_engine">Motor</label>
+          <select id="selEngine">
+            <option value="auto" data-i18n="e_auto">Automático</option>
+            <option value="light" data-i18n="e_light">Ligero (CPU, descarga menor)</option>
+            <option value="fast" data-i18n="e_fast">Rápido (WebGPU)</option>
+          </select>
+        </div>
+        <div id="modelStatus" class="model-status" role="status">
+          <div class="ms-bar" aria-hidden="true"><span id="msFill"></span></div>
+          <span id="msText"></span>
+        </div>
+
+        <label class="check"><input type="checkbox" id="chkDiarize"> <span><span data-i18n="opt_diarize">Separar hablantes</span> <em class="badge" data-i18n="experimental">experimental</em><small data-i18n="opt_diarize_hint">Hasta 20 min de audio; con más de 3 voces o ruido puede equivocarse.</small></span></label>
+        <label class="check"><input type="checkbox" id="chkSave"> <span><span data-i18n="opt_save">Guardar en el historial de este navegador</span><small data-i18n="opt_save_hint">Solo se guarda el texto, nunca el audio. Evítalo en computadores compartidos.</small></span></label>
+
+        <button id="btnStart" class="btn primary" type="button" disabled data-i18n="btn_start">Transcribir</button>
+        <button id="btnCancel" class="btn danger" type="button" hidden data-i18n="btn_cancel">Cancelar</button>
+
+        <div id="progressBox" class="progress-box" hidden>
+          <ol id="stepper" class="stepper"></ol>
+          <div class="bar" aria-hidden="true"><span id="barFill"></span></div>
+          <p id="progressText" class="progress-text" role="status"></p>
+        </div>
+
+        <button id="btnZip" class="btn ghost" type="button" hidden data-i18n="btn_zip">Descargar todo (.zip)</button>
+      </aside>
+
+      <section class="panel result-panel" aria-live="polite">
+        <div id="emptyState" class="empty">
+          <div class="empty-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <h2 data-i18n="empty_title">Aquí aparecerá tu transcripción</h2>
+          <p data-i18n="empty_text">Sube o graba un audio, elige el idioma y pulsa «Transcribir». La primera vez se descarga el modelo; después queda guardado en tu navegador.</p>
+        </div>
+
+        <div id="resultBody" hidden>
+          <div class="res-head">
+            <input id="resName" class="title-input" type="text" data-i18n-aria="res_name" aria-label="Nombre">
+            <div id="resChips" class="chips"></div>
+          </div>
+
+          <div id="player" class="player">
+            <button id="btnPlay" class="round-btn" type="button" data-i18n-aria="play" aria-label="Reproducir">▶</button>
+            <span id="curTime" class="time">00:00</span>
+            <div class="wave-wrap"><canvas id="wave" aria-hidden="true"></canvas></div>
+            <span id="totTime" class="time">00:00</span>
+            <select id="selRate" data-i18n-aria="rate" aria-label="Velocidad">
+              <option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+            </select>
+          </div>
+
+          <div class="toolbar" role="toolbar" data-i18n-aria="toolbar" aria-label="Herramientas">
+            <button id="btnUndo" class="btn small" type="button" disabled data-i18n-title="undo" title="Deshacer (Ctrl+Z)">↶ <span data-i18n="undo">Deshacer</span></button>
+            <button id="btnRedo" class="btn small" type="button" disabled data-i18n-title="redo" title="Rehacer (Ctrl+Y)">↷ <span data-i18n="redo">Rehacer</span></button>
+            <span class="sep" aria-hidden="true"></span>
+            <button id="btnFind" class="btn small" type="button" aria-expanded="false" data-i18n-title="find_title" title="Buscar y reemplazar (Alt+F)">🔍 <span data-i18n="find">Buscar</span></button>
+            <button id="btnDict" class="btn small" type="button" data-i18n-title="dict_apply_title" title="Aplicar el diccionario propio"><span data-i18n="dict_apply">Aplicar diccionario</span></button>
+            <button id="btnSpk" class="btn small" type="button" hidden><span data-i18n="speakers">Hablantes</span></button>
+            <span class="sep" aria-hidden="true"></span>
+            <label class="inline-field"><span data-i18n="view">Vista</span>
+              <select id="selView"><option value="sentences" data-i18n="view_sentences">Frases</option><option value="paragraphs" data-i18n="view_paragraphs">Párrafos</option></select>
+            </label>
+            <label class="check inline"><input type="checkbox" id="chkTs"> <span data-i18n="timestamps">Marcas de tiempo</span></label>
+            <span class="grow"></span>
+            <button id="btnCopy" class="btn small" type="button" data-i18n-title="copy_title" title="Copiar (Alt+C)"><span data-i18n="copy">Copiar</span></button>
+            <div class="menu-wrap">
+              <button id="btnExport" class="btn small primary" type="button" aria-haspopup="true" aria-expanded="false"><span data-i18n="export">Exportar</span> ▾</button>
+              <div id="exportMenu" class="menu" role="menu" hidden>
+                <button role="menuitem" data-fmt="txt">Texto (.txt)</button>
+                <button role="menuitem" data-fmt="docx">Word (.docx)</button>
+                <button role="menuitem" data-fmt="pdf">PDF (<span data-i18n="print_dialog">diálogo de impresión</span>)</button>
+                <button role="menuitem" data-fmt="md">Markdown (.md)</button>
+                <button role="menuitem" data-fmt="srt">Subtítulos (.srt)</button>
+                <button role="menuitem" data-fmt="vtt">Subtítulos (.vtt)</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="findBar" class="findbar" hidden>
+            <input id="findInput" type="search" data-i18n-ph="find_ph" placeholder="Buscar…" autocomplete="off">
+            <input id="replaceInput" type="text" data-i18n-ph="replace_ph" placeholder="Reemplazar por…" autocomplete="off">
+            <label class="check inline"><input type="checkbox" id="findCase"> <span data-i18n="match_case">Mayúsculas</span></label>
+            <span id="findCount" class="find-count" aria-live="polite"></span>
+            <button id="findPrev" class="btn small" type="button" data-i18n-aria="prev" aria-label="Anterior">↑</button>
+            <button id="findNext" class="btn small" type="button" data-i18n-aria="next" aria-label="Siguiente">↓</button>
+            <button id="replaceAll" class="btn small" type="button" data-i18n="replace_all">Reemplazar todo</button>
+            <button id="findClose" class="btn small" type="button" data-i18n-aria="close" aria-label="Cerrar">✕</button>
+          </div>
+
+          <div id="transcript" class="transcript"></div>
+
+          <details id="sensPanel" class="sens">
+            <summary><span data-i18n="sens_title">🛡 Datos sensibles</span> <span id="sensCount" class="badge muted"></span></summary>
+            <p class="hint" data-i18n="sens_hint">Busca teléfonos, correos, documentos, direcciones y nombres que aparezcan después de «me llamo», «señor», «doña»… y los que añadas en Ajustes. Es una ayuda, no una garantía: revisa siempre el texto antes de compartirlo.</p>
+            <div class="row wrap">
+              <button id="btnSensScan" class="btn small" type="button" data-i18n="sens_scan">Buscar datos sensibles</button>
+              <button id="btnSensAll" class="btn small" type="button" data-i18n="sens_all">Marcar todo</button>
+              <button id="btnSensNone" class="btn small" type="button" data-i18n="sens_none">Desmarcar todo</button>
+              <button id="btnSensMask" class="btn small danger" type="button" disabled data-i18n="sens_mask">Ocultar marcados</button>
+            </div>
+            <ul id="sensList" class="sens-list"></ul>
+          </details>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ============ ESTADÍSTICAS ============ -->
+  <section id="view-stats" class="view" aria-label="Estadísticas">
+    <div class="view-head">
+      <h2 data-i18n="stats_current">Audio actual</h2>
+      <span id="statsName" class="muted-text"></span>
+    </div>
+    <div id="statsEmpty" class="panel empty small"><p data-i18n="stats_empty">Transcribe un audio o abre uno del historial para ver sus estadísticas.</p></div>
+    <div id="statsBody" hidden>
+      <div id="statCards" class="cards"></div>
+      <div id="speakerPanel" class="panel" hidden>
+        <h3 data-i18n="stats_speakers">Quién habla</h3>
+        <div id="speakerBars"></div>
+      </div>
+      <div class="panel">
+        <h3 data-i18n="stats_timeline">Temas a lo largo del audio</h3>
+        <p class="hint" data-i18n="stats_timeline_hint">Cada columna es un tramo. La altura indica cuánto se habló; debajo, los términos que lo distinguen. Haz clic para ir a ese momento.</p>
+        <div id="timeline" class="timeline"></div>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3 data-i18n="stats_cloud">Nube de palabras</h3>
+          <p class="hint" data-i18n="stats_cloud_hint">Haz clic en una palabra para buscarla en el texto.</p>
+          <div id="cloud" class="cloud"></div>
+        </div>
+        <div class="panel">
+          <h3 data-i18n="stats_top">Más frecuentes</h3>
+          <ol id="topTerms" class="top-terms"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="view-head spaced">
+      <h2 data-i18n="usage_title">Tu uso en este navegador</h2>
+      <button id="btnResetUsage" class="btn small ghost" type="button" data-i18n="usage_reset">Reiniciar</button>
+    </div>
+    <div id="usageCards" class="cards"></div>
+    <div class="panel">
+      <h3 data-i18n="usage_14">Últimos 14 días (minutos de audio)</h3>
+      <div id="usageChart" class="usage-chart"></div>
+    </div>
+  </section>
+
+  <!-- ============ HISTORIAL ============ -->
+  <section id="view-history" class="view" aria-label="Historial">
+    <div class="panel">
+      <div class="row wrap">
+        <input id="histSearch" type="search" class="grow" data-i18n-ph="hist_search" placeholder="Buscar en el historial…" autocomplete="off">
+        <span id="histCount" class="muted-text"></span>
+      </div>
+      <div id="histTags" class="chips filter-chips"></div>
+      <div id="histEmpty" class="empty small"></div>
+      <ul id="histList" class="hist"></ul>
+    </div>
+  </section>
+
+  <!-- ============ AJUSTES ============ -->
+  <section id="view-settings" class="view" aria-label="Ajustes">
+    <div class="grid2">
+      <div class="panel">
+        <h3 data-i18n="set_appearance">Apariencia y accesibilidad</h3>
+        <div class="field"><label for="setTheme" data-i18n="set_theme">Tema</label>
+          <select id="setTheme"><option value="auto" data-i18n="theme_auto">Automático (según tu equipo)</option><option value="light" data-i18n="theme_light">Claro</option><option value="dark" data-i18n="theme_dark">Oscuro</option></select></div>
+        <div class="field"><label for="setFont"><span data-i18n="set_font">Tamaño de letra</span> <output id="setFontOut"></output></label>
+          <input id="setFont" type="range" min="0.9" max="1.5" step="0.05"></div>
+        <label class="check"><input type="checkbox" id="setContrast"> <span data-i18n="set_contrast">Alto contraste</span></label>
+        <label class="check"><input type="checkbox" id="setMotion"> <span data-i18n="set_motion">Animaciones</span></label>
+        <div class="field"><label for="setUiLang" data-i18n="set_uilang">Idioma de la interfaz</label>
+          <select id="setUiLang"><option value="es">Español</option><option value="en">English</option></select></div>
+      </div>
+
+      <div class="panel">
+        <h3 data-i18n="set_transcription">Transcripción</h3>
+        <div class="field"><label for="setGap"><span data-i18n="set_gap">Pausa para separar párrafos</span> <output id="setGapOut"></output></label>
+          <input id="setGap" type="range" min="0.5" max="4" step="0.25"></div>
+        <label class="check"><input type="checkbox" id="setAutoDict"> <span data-i18n="set_autodict">Aplicar el diccionario al terminar cada transcripción</span></label>
+        <label class="check"><input type="checkbox" id="setPreload"> <span><span data-i18n="set_preload">Descargar el modelo apenas abra la página</span><small data-i18n="set_preload_hint">Ahorra espera si usas wifi. Se desactiva solo con «ahorro de datos».</small></span></label>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h3 data-i18n="set_dict">Diccionario propio</h3>
+        <p class="hint" data-i18n="set_dict_hint">Una línea por entrada. «mal escrito => correcto» reemplaza; una palabra sola fija cómo se escribe (mayúsculas y tildes). Ejemplo: «mega obras => megaobras» y «Corporación Región».</p>
+        <textarea id="setDict" rows="9" spellcheck="false" placeholder="mega obras => megaobras&#10;Corporación Región&#10;veeduría ciudadana"></textarea>
+      </div>
+      <div class="panel">
+        <h3 data-i18n="set_privacy">Privacidad</h3>
+        <div class="field"><label for="setSensWords" data-i18n="set_sens_words">Nombres o palabras que siempre se marcan como sensibles</label>
+          <textarea id="setSensWords" rows="5" spellcheck="false" data-i18n-ph="set_sens_ph" placeholder="Una por línea"></textarea></div>
+        <p class="hint" data-i18n="set_privacy_hint">En este navegador solo se guardan tus ajustes, tu uso y, si lo activas, el texto de las transcripciones. El audio nunca se guarda.</p>
+        <button id="btnWipe" class="btn danger" type="button" data-i18n="set_wipe">Borrar historial, ajustes y estadísticas</button>
+      </div>
+    </div>
+  </section>
 </main>
 
-<!-- El modelo corre en un Web Worker para que la página no se congele -->
-<script id="codigo-worker" type="text/js-worker">
-  import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
+<div id="dropOverlay" class="drop-overlay" hidden><div><span aria-hidden="true">⬇</span><strong data-i18n="drop_here">Suelta tus audios aquí</strong></div></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 
-  let transcriptor = null, modeloActual = null;
+<dialog id="dlgHelp">
+  <form method="dialog">
+    <h2 data-i18n="help_title">Ayuda y atajos</h2>
+    <ul class="help-list">
+      <li><kbd>Alt</kbd>+<kbd>P</kbd> <span data-i18n="sc_play">Reproducir / pausar</span></li>
+      <li><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd> <span data-i18n="sc_seek">Retroceder / avanzar 5 s</span></li>
+      <li><kbd>Alt</kbd>+<kbd>F</kbd> <span data-i18n="sc_find">Buscar y reemplazar</span></li>
+      <li><kbd>Alt</kbd>+<kbd>C</kbd> <span data-i18n="sc_copy">Copiar la transcripción</span></li>
+      <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> <span data-i18n="sc_undo">Deshacer / rehacer</span></li>
+      <li><kbd>Ctrl</kbd>+<span data-i18n="sc_click">clic en una frase</span> <span data-i18n="sc_click2">Ir a ese momento del audio</span></li>
+      <li><kbd>?</kbd> <span data-i18n="sc_help">Abrir esta ayuda</span></li>
+    </ul>
+    <p class="hint" data-i18n="help_tip">Puedes corregir el texto directamente: haz clic en cualquier frase y escribe.</p>
+    <div class="dlg-actions"><button class="btn primary" value="ok" data-i18n="close">Cerrar</button></div>
+  </form>
+</dialog>
 
-  self.onmessage = async ({ data }) => {
-    try {
-      const { audio, idioma, modelo, gpu } = data;
-      if (!transcriptor || modeloActual !== modelo) {
-        transcriptor = await pipeline("automatic-speech-recognition", modelo, {
-          device: gpu ? "webgpu" : "wasm",
-          dtype: gpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
-          progress_callback: (p) => {
-            if (p.status === "progress") self.postMessage({ tipo: "descarga", archivo: p.file, pct: p.progress });
-          },
-        });
-        modeloActual = modelo;
-      }
-      self.postMessage({ tipo: "estado", texto: "Transcribiendo… (puede tardar varios minutos en audios largos)" });
-      const opciones = { task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: true };
-      if (idioma) opciones.language = idioma;
-      const r = await transcriptor(audio, opciones);
-      self.postMessage({ tipo: "listo", texto: r.text, trozos: r.chunks || [] });
-    } catch (e) {
-      self.postMessage({ tipo: "error", texto: e.message || String(e) });
-    }
-  };
-</script>
+<dialog id="dlgConfirm">
+  <form method="dialog">
+    <p id="confirmMsg"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" value="cancel" data-i18n="cancel">Cancelar</button>
+      <button id="confirmOk" class="btn danger" value="ok" data-i18n="confirm">Confirmar</button>
+    </div>
+  </form>
+</dialog>
 
-<script>
-  const $ = (id) => document.getElementById(id);
-  const gpu = !!navigator.gpu;
-  $("motor").textContent = gpu
-    ? "⚡ Tu navegador tiene WebGPU: la transcripción será rápida."
-    : "Tu navegador no tiene WebGPU; funcionará, pero más lento. Chrome o Edge actualizados lo aceleran.";
+<dialog id="dlgSpeaker">
+  <form method="dialog" id="spkForm">
+    <h2 data-i18n="spk_title">Hablantes</h2>
+    <div id="spkNames"></div>
+    <div id="spkAssign" hidden>
+      <p class="hint" data-i18n="spk_assign">¿Quién dice esta frase?</p>
+      <div id="spkAssignOpts" class="chips"></div>
+    </div>
+    <div class="dlg-actions"><button class="btn primary" value="ok" data-i18n="save">Guardar</button></div>
+  </form>
+</dialog>
 
-  const worker = new Worker(
-    URL.createObjectURL(new Blob([$("codigo-worker").textContent], { type: "text/javascript" })),
-    { type: "module" }
-  );
-
-  let audioBlob = null, trozos = [];
-
-  function listoParaTranscribir(blob, nombre) {
-    audioBlob = blob;
-    $("reproductor").src = URL.createObjectURL(blob);
-    $("reproductor").style.display = "block";
-    $("transcribir").disabled = false;
-    $("estado").textContent = `Audio listo: ${nombre}`;
-  }
-
-  $("archivo").addEventListener("change", (e) => {
-    const f = e.target.files[0];
-    if (f) listoParaTranscribir(f, f.name);
-  });
-
-  // Grabación con micrófono
-  let grabadora = null, partes = [];
-  $("grabar").addEventListener("click", async () => {
-    if (grabadora && grabadora.state === "recording") { grabadora.stop(); return; }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      partes = [];
-      grabadora = new MediaRecorder(stream);
-      grabadora.ondataavailable = (e) => partes.push(e.data);
-      grabadora.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        $("grabar").classList.remove("activo");
-        $("grabar").textContent = "● Grabar desde el micrófono";
-        listoParaTranscribir(new Blob(partes, { type: grabadora.mimeType }), "grabación");
-      };
-      grabadora.start();
-      $("grabar").classList.add("activo");
-      $("grabar").textContent = "■ Detener grabación";
-      $("estado").textContent = "Grabando…";
-    } catch {
-      $("estado").textContent = "No se pudo acceder al micrófono.";
-    }
-  });
-
-  // Whisper necesita audio mono a 16 kHz
-  async function decodificar(blob) {
-    const ctx = new AudioContext({ sampleRate: 16000 });
-    const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
-    await ctx.close();
-    if (buffer.numberOfChannels === 1) return buffer.getChannelData(0);
-    const a = buffer.getChannelData(0), b = buffer.getChannelData(1), mono = new Float32Array(a.length);
-    for (let i = 0; i < a.length; i++) mono[i] = (a[i] + b[i]) / 2;
-    return mono;
-  }
-
-  $("transcribir").addEventListener("click", async () => {
-    $("transcribir").disabled = true;
-    $("salida").value = "";
-    ["copiar", "bajarTxt", "bajarSrt"].forEach((id) => ($(id).disabled = true));
-    $("estado").textContent = "Preparando el audio…";
-    try {
-      const audio = await decodificar(audioBlob);
-      $("estado").textContent = "Cargando el modelo…";
-      worker.postMessage({ audio, idioma: $("idioma").value, modelo: $("modelo").value, gpu }, [audio.buffer]);
-    } catch {
-      $("estado").textContent = "No se pudo leer ese archivo. Prueba con MP3, WAV, M4A u OGG.";
-      $("transcribir").disabled = false;
-    }
-  });
-
-  const hora = (s, srt) => {
-    s = Math.max(0, s || 0);
-    const h = String(Math.floor(s / 3600)).padStart(2, "0");
-    const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-    const sec = String(Math.floor(s % 60)).padStart(2, "0");
-    const ms = String(Math.floor((s % 1) * 1000)).padStart(3, "0");
-    return srt ? `${h}:${m}:${sec},${ms}` : `${h}:${m}:${sec}`;
-  };
-
-  worker.onmessage = ({ data }) => {
-    const barra = $("barra");
-    if (data.tipo === "descarga") {
-      barra.style.display = "block";
-      barra.value = data.pct || 0;
-      $("estado").textContent = `Descargando modelo (solo la primera vez)… ${Math.round(data.pct || 0)}%`;
-    } else if (data.tipo === "estado") {
-      barra.style.display = "none";
-      $("estado").textContent = data.texto;
-    } else if (data.tipo === "listo") {
-      trozos = data.trozos;
-      $("salida").value = $("marcas").checked && trozos.length
-        ? trozos.map((t) => `[${hora(t.timestamp[0])}] ${t.text.trim()}`).join("\n")
-        : data.texto.trim();
-      $("estado").textContent = "✅ Transcripción terminada. Revísala antes de usarla: Whisper puede equivocarse con nombres propios y siglas.";
-      $("transcribir").disabled = false;
-      ["copiar", "bajarTxt"].forEach((id) => ($(id).disabled = false));
-      $("bajarSrt").disabled = !trozos.length;
-    } else if (data.tipo === "error") {
-      barra.style.display = "none";
-      $("estado").textContent = "Error: " + data.texto;
-      $("transcribir").disabled = false;
-    }
-  };
-
-  function descargar(nombre, contenido) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([contenido], { type: "text/plain;charset=utf-8" }));
-    a.download = nombre;
-    a.click();
-  }
-
-  $("copiar").addEventListener("click", () => navigator.clipboard.writeText($("salida").value));
-  $("bajarTxt").addEventListener("click", () => descargar("transcripcion.txt", $("salida").value));
-  $("bajarSrt").addEventListener("click", () => {
-    const srt = trozos.map((t, i) =>
-      `${i + 1}\n${hora(t.timestamp[0], true)} --> ${hora(t.timestamp[1] ?? t.timestamp[0] + 5, true)}\n${t.text.trim()}\n`
-    ).join("\n");
-    descargar("subtitulos.srt", srt);
-  });
-</script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
