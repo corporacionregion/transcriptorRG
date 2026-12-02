@@ -115,6 +115,7 @@
           <div class="res-head">
             <input id="resName" class="title-input" type="text" data-i18n-aria="res_name" aria-label="Nombre">
             <div id="resChips" class="chips"></div>
+            <svg id="resHuella" class="huella mini" hidden></svg>
           </div>
 
           <div id="player" class="player">
@@ -318,6 +319,11 @@
           <input id="setFont" type="range" min="0.9" max="1.5" step="0.05"></div>
         <label class="check"><input type="checkbox" id="setContrast"> <span data-i18n="set_contrast">Alto contraste</span></label>
         <label class="check"><input type="checkbox" id="setMotion"> <span data-i18n="set_motion">Animaciones</span></label>
+        <div class="field"><label for="setBrand" data-i18n="set_brand">Color de la institución</label>
+          <div class="row wrap" style="margin-top:0"><input type="color" id="setBrand" value="#3a4bd0" class="color-in">
+            <button id="btnBrandLogo" class="btn small" type="button" data-i18n="set_brand_logo">Tomar del logo</button>
+            <button id="btnBrandReset" class="btn small ghost" type="button" data-i18n="set_brand_reset">Restablecer</button></div>
+          <small class="hint" data-i18n="set_brand_hint">Se usa en la huella del audio y en los títulos de los documentos.</small></div>
         <div class="field"><label for="setUiLang" data-i18n="set_uilang">Idioma de la interfaz</label>
           <select id="setUiLang"><option value="es">Español</option><option value="en">English</option></select></div>
       </div>

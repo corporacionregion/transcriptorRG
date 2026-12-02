@@ -106,12 +106,16 @@ async function run({ jobId, audio, language, modelId, device, diarize: wantSpeak
       const out = await model(audio.subarray(s, e), opts);
       const off = s / SR;
       const blockLen = (e - s) / SR;
+      const fresh = [];
       for (const c of out.chunks || []) {
         const a = c.timestamp?.[0] ?? 0;
         const b = c.timestamp?.[1] ?? blockLen;
-        all.push({ start: off + a, end: off + b, text: c.text });
+        fresh.push({ start: off + a, end: off + b, text: c.text });
       }
-      if (!(out.chunks || []).length && out.text?.trim()) all.push({ start: off, end: off + blockLen, text: out.text });
+      if (!(out.chunks || []).length && out.text?.trim()) fresh.push({ start: off, end: off + blockLen, text: out.text });
+      all.push(...fresh);
+      // texto parcial: la interfaz lo muestra mientras sigue el resto
+      post({ type: 'partial', jobId, segments: cleanSegments(fresh), upto: e / SR });
       post({ type: 'progress', done: i + 1, total: blocks.length, elapsed: (performance.now() - t0) / 1000 });
     }
 

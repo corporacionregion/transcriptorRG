@@ -15,7 +15,7 @@ export const DEFAULTS = {
   view: 'sentences',      // sentences | paragraphs
   showTimestamps: false,
   autoDict: true,
-  preload: true,
+  preload: false,
   saveHistory: false,
   sensitiveWords: '',
   sideOpen: true,         // panel lateral del resultado
@@ -29,6 +29,8 @@ export const DEFAULTS = {
   tplResp: '',
   tplContact: '',
   tplConsent: '',         // vacío = texto base
+  brandColor: '#3a4bd0',  // color de la institución (panal y documentos)
+  v: 2,
 };
 
 function read(key, fallback) {
@@ -41,7 +43,13 @@ function write(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 
-export const loadSettings = () => ({ ...DEFAULTS, ...read('tr.settings', {}) });
+export function loadSettings() {
+  const saved = read('tr.settings', {});
+  const s = { ...DEFAULTS, ...saved };
+  // v2: la precarga del modelo queda apagada por defecto (página más liviana)
+  if (!saved.v || saved.v < 2) { s.preload = false; s.v = 2; }
+  return s;
+}
 export const saveSettings = (s) => write('tr.settings', s);
 export const loadDict = () => read('tr.dict', '');
 export const saveDict = (text) => write('tr.dict', text);

@@ -276,6 +276,7 @@ export function initFeatures(c) {
         EX.download(`${base} - extractos.csv`, X.toCSV([['N.º', t('csv_minute'), t('csv_speaker'), t('csv_type'), t('csv_text'), t('csv_note')], ...rows]), 'text/csv;charset=utf-8');
       } else {
         const doc = TP.buildDoc(r, 'extractos', brandFields(), { ...c.exportOpts(), speakerLabel: t('speaker') });
+        doc.accent = S.settings.brandColor;
         if (fmt === 'pdf') EX.printDoc(doc, logoData());
         else EX.download(`${base} - extractos.docx`, await EX.docToDOCX(doc, logoData()));
       }
@@ -554,6 +555,26 @@ export function initFeatures(c) {
       renderLogoPrev(); toast(t('tpl_logo_ok'), 'ok');
     } catch { toast(t('tpl_logo_err'), 'warn'); }
   }
+  // Color dominante del logo: ignora blancos, negros y grises.
+  async function dominantColor(src) {
+    try {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = Math.max(1, Math.round(64 * img.height / img.width));
+      const g = cv.getContext('2d'); g.drawImage(img, 0, 0, cv.width, cv.height);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, bins = new Map();
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, gg, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]];
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+        if (a < 200 || mx - mn < 40 || mx < 40 || mn > 225) continue;
+        const k = `${r >> 4},${gg >> 4},${b >> 4}`, e = bins.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+        e.n++; e.r += r; e.g += gg; e.b += b; bins.set(k, e);
+      }
+      const best = [...bins.values()].sort((x, y) => y.n - x.n)[0];
+      if (!best) return null;
+      return '#' + [best.r, best.g, best.b].map((v) => Math.round(v / best.n).toString(16).padStart(2, '0')).join('');
+    } catch { return null; }
+  }
   function syncControls() {
     const s = S.settings;
     $('#setTplProject').value = s.tplProject; $('#setTplCity').value = s.tplCity; $('#setTplResp').value = s.tplResp;
@@ -569,6 +590,16 @@ export function initFeatures(c) {
     $('#btnLogo').addEventListener('click', () => $('#fileLogo').click());
     $('#fileLogo').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadLogoFile(f); });
     $('#btnLogoClear').addEventListener('click', () => { store.clearLogo(); renderLogoPrev(); });
+    const setBrand = (hex) => { S.settings.brandColor = hex; c.persist(); c.applyAppearance(); };
+    $('#setBrand').addEventListener('input', (e) => setBrand(e.target.value));
+    $('#btnBrandReset').addEventListener('click', () => setBrand('#3a4bd0'));
+    $('#btnBrandLogo').addEventListener('click', async () => {
+      const logo = logoData();
+      if (!logo) { toast(t('brand_no_logo'), 'warn'); return; }
+      const hex = await dominantColor(logo.data);
+      if (!hex) { toast(t('brand_logo_err'), 'warn'); return; }
+      setBrand(hex); toast(t('brand_logo_ok', { c: hex }), 'ok');
+    });
   }
   function tplVisibility() {
     const key = $('#tplKey').value, fields = TP.TEMPLATES[key].fields;
@@ -605,6 +636,7 @@ export function initFeatures(c) {
     };
     const fmt = $('input[name="tplFmt"]:checked', $('#dlgTpl')).value;
     const doc = TP.buildDoc(r, key, f, { ...c.exportOpts(), speakerLabel: t('speaker') });
+    doc.accent = S.settings.brandColor;
     try {
       if (fmt === 'pdf') EX.printDoc(doc, logoData());
       else EX.download(`${EX.safeName(r.name)} - ${TP.TEMPLATES[key].label}.docx`, await EX.docToDOCX(doc, logoData()));

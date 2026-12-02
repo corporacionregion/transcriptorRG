@@ -17,7 +17,7 @@ const ES = {
   m_tiny: 'Tiny · el más liviano (≈40–60 MB)',
   m_base: 'Base · equilibrado, recomendado (≈80–130 MB)',
   m_small: 'Small · más preciso, descarga mayor (≈250–450 MB)',
-  e_auto: 'Automático', e_light: 'Ligero (CPU, descarga menor)', e_fast: 'Rápido (WebGPU)',
+  e_auto: 'Automático (ligero)', e_light: 'Ligero (CPU, descarga menor)', e_fast: 'Rápido (WebGPU)',
   model_idle: 'El modelo se descarga la primera vez ({size}, aprox.) y queda guardado en tu navegador.',
   model_preparing: 'Preparando el modelo…',
   model_ready: 'Modelo listo ✓',
@@ -167,6 +167,12 @@ const ES = {
   tpl_make: 'Generar',
   sc_marker: 'Poner un marcador en este momento', sc_kinds: 'Marcar el texto seleccionado: cita, hecho, compromiso, denuncia', sc_corr: 'Modo corrección',
   sc_corr_nav: 'En corrección: frase anterior / siguiente (también Ctrl+Enter)', sc_corr_rl: 'En corrección: repetir la frase / bucle', sc_panels: 'Panel lateral / modo enfoque',
+  live_listening: 'Escuchando el audio…', live_state: 'Transcrito hasta {a} de {b}',
+  live_hint: 'Cada celda del panal es un tramo del audio; se llena cuando llega su texto y es más intensa donde más se habló. El texto aparece abajo y podrás editarlo al terminar.',
+  huella_label: 'Huella del audio: cada celda es un tramo; más intensa donde más se habló. Clic para ir a ese momento.',
+  set_brand: 'Color de la institución', set_brand_logo: 'Tomar del logo', set_brand_reset: 'Restablecer',
+  set_brand_hint: 'Se usa en la huella del audio y en los títulos de los documentos.',
+  brand_no_logo: 'Primero sube el logo en «Documentos institucionales».', brand_logo_err: 'No encontré un color claro en el logo.', brand_logo_ok: 'Color tomado del logo: {c}',
 };
 
 const EN = {
@@ -186,7 +192,7 @@ const EN = {
   m_tiny: 'Tiny · lightest (≈40–60 MB)',
   m_base: 'Base · balanced, recommended (≈80–130 MB)',
   m_small: 'Small · more accurate, bigger download (≈250–450 MB)',
-  e_auto: 'Automatic', e_light: 'Light (CPU, smaller download)', e_fast: 'Fast (WebGPU)',
+  e_auto: 'Automatic (light)', e_light: 'Light (CPU, smaller download)', e_fast: 'Fast (WebGPU)',
   model_idle: 'The model downloads the first time (about {size}) and stays in your browser.',
   model_preparing: 'Preparing the model…', model_ready: 'Model ready ✓',
   dl_progress: 'Downloading model: {a} of {b} MB', eta: '~{x} left',
@@ -333,6 +339,12 @@ const EN = {
   tpl_make: 'Create',
   sc_marker: 'Drop a marker at this moment', sc_kinds: 'Mark selected text: quote, fact, commitment, complaint', sc_corr: 'Review mode',
   sc_corr_nav: 'In review: previous / next sentence (also Ctrl+Enter)', sc_corr_rl: 'In review: repeat the sentence / loop', sc_panels: 'Side panel / focus mode',
+  live_listening: 'Listening to the audio…', live_state: 'Transcribed up to {a} of {b}',
+  live_hint: 'Each honeycomb cell is a stretch of the audio; it fills when its text arrives and is darker where more was said. The text appears below and you can edit it when done.',
+  huella_label: 'Audio fingerprint: each cell is a stretch; darker where more was said. Click to jump there.',
+  set_brand: 'Organisation colour', set_brand_logo: 'Take from logo', set_brand_reset: 'Reset',
+  set_brand_hint: 'Used in the audio fingerprint and in document headings.',
+  brand_no_logo: 'Upload the logo under “Institutional documents” first.', brand_logo_err: 'Could not find a clear colour in the logo.', brand_logo_ok: 'Colour taken from the logo: {c}',
 };
 
 export const STR = { es: ES, en: EN };

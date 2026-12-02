@@ -8,6 +8,7 @@ import * as EX from './exporters.js';
 import { t, setLang, applyI18n, getLang } from './i18n.js';
 import * as XT from './extras.js';
 import { initFeatures } from './features.js';
+import * as HU from './huella.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -86,6 +87,8 @@ function applyAppearance() {
   root.dataset.contrast = s.contrast ? 'high' : 'normal';
   root.dataset.motion = s.motion ? 'on' : 'off';
   root.style.fontSize = `${16 * s.fontScale}px`;
+  root.style.setProperty('--brand', /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#3a4bd0');
+  if ($('#setBrand')) $('#setBrand').value = /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#3a4bd0';
   setLang(s.uiLang);
   $('#setFontOut').textContent = `${Math.round(s.fontScale * 100)} %`;
   $('#setGapOut').textContent = `${s.paraGap} s`;
@@ -323,6 +326,7 @@ function ensureWorker() {
       case 'download': onDownload(data); break;
       case 'stage': onStage(data.stage); break;
       case 'progress': onProgress(data); break;
+      case 'partial': onPartial(data); break;
       case 'warn': toast(t(`warn_${data.code}`), 'warn'); break;
       case 'loaded': case 'done': case 'cancelled':
         if (p) { S.pending.delete(data.jobId); p.resolve(data); } break;
@@ -349,7 +353,8 @@ function callWorker(msg, transfer = []) {
   });
 }
 
-const resolveDevice = () => (S.settings.engine === 'light' ? 'wasm' : navigator.gpu ? 'webgpu' : 'wasm');
+// WebGPU solo si la persona lo elige: en algunos equipos hace que el navegador se cuelgue.
+const resolveDevice = () => (S.settings.engine === 'fast' && navigator.gpu ? 'webgpu' : 'wasm');
 const modelKey = () => `${S.settings.model}|${resolveDevice()}`;
 const SIZE_HINT = { tiny: '≈40–60 MB', base: '≈80–130 MB', small: '≈250–450 MB' };
 const modelSize = () => SIZE_HINT[S.settings.model.split('-').pop()] || '';
@@ -480,15 +485,70 @@ function updateProgressText() {
   txt.textContent = text;
 }
 
+// Sin bucles de animación: el texto de progreso se actualiza dos veces por segundo.
 function startSweep() {
-  cancelAnimationFrame(S.rafSweep);
-  const tick = () => {
-    if (!S.job) return;
-    if (motionOn()) drawCurrentWave(((performance.now() / 2600) % 1.2) - 0.1);
-    updateProgressText();
-    S.rafSweep = requestAnimationFrame(tick);
-  };
-  tick();
+  clearInterval(S.rafSweep);
+  S.rafSweep = setInterval(() => { if (S.job) updateProgressText(); else clearInterval(S.rafSweep); }, 500);
+}
+
+// ---- Vista en vivo: huella + texto que llega por tramos ----
+function blockSecFor(dur) { return dur <= 300 ? 60 : dur <= 1200 ? 120 : 300; }
+function onPartial({ jobId, segments, upto }) {
+  const j = S.job;
+  if (!j || j.id !== jobId) return;
+  j.partial.push(...segments);
+  j.upto = upto;
+  if (S.currentId === j.item.id) updateLive();
+}
+function renderLive(box) {
+  const j = S.job;
+  const hsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  hsv.id = 'liveHuella'; hsv.setAttribute('class', 'huella big');
+  const wrap = h('div', { class: 'live', id: 'live' },
+    h('div', { class: 'live-head' },
+      hsv,
+      h('div', { class: 'live-info' },
+        h('div', { id: 'livePct', class: 'live-pct', text: '0 %' }),
+        h('div', { id: 'liveState', class: 'muted-text', text: t('live_listening') }),
+        h('p', { class: 'hint', text: t('live_hint') }))),
+    h('div', { id: 'liveText', class: 'live-text', 'aria-live': 'polite' }));
+  box.append(wrap);
+  HU.buildHuella($('#liveHuella', wrap), { label: t('huella_label') });
+  if (j) updateLive();
+}
+function updateLive() {
+  const j = S.job, it = j?.item;
+  const svg = $('#liveHuella');
+  if (!j || !svg || !it) return;
+  const dur = it.duration || 1, upto = Math.min(dur, j.upto || 0);
+  const levels = HU.huellaLevels(j.partial, dur, HU.CELLS, upto);
+  const now = levels.findIndex((x) => x == null);
+  HU.paintHuella(svg, levels, { now });
+  const pct = Math.round((upto / dur) * 100);
+  $('#livePct').textContent = `${pct} %`;
+  $('#liveState').textContent = upto ? t('live_state', { a: fmtTime(upto), b: fmtTime(dur) }) : t('live_listening');
+  const list = $('#liveText');
+  const shown = list.querySelectorAll('.live-seg').length;
+  const frag = document.createDocumentFragment();
+  j.partial.slice(shown).forEach((s, k) => frag.append(h('p', { class: 'live-seg', style: { '--d': `${Math.min(k, 12) * 40}ms` } },
+    h('span', { class: 'ts-btn', text: fmtTime(s.start) }), ' ', s.text)));
+  $$('.live-ghost', list).forEach((g) => g.remove());
+  list.append(frag);
+  const ghosts = upto < dur ? Math.max(1, Math.min(5, Math.round(((dur - upto) / dur) * 6))) : 0;
+  for (let g = 0; g < ghosts; g++) list.append(h('div', { class: 'live-ghost', style: { width: `${55 + ((g * 37) % 40)}%` } }));
+}
+function renderResultHuella() {
+  const it = current(), r = it?.result, svg = $('#resHuella');
+  if (!svg) return;
+  const show = !!(r && r.segments.length && it.duration);
+  svg.toggleAttribute('hidden', !show); // los SVG no tienen la propiedad .hidden
+  if (!show) return;
+  if (!svg._cells) HU.buildHuella(svg, { label: t('huella_label'), interactive: true });
+  const slice = it.duration / HU.CELLS;
+  HU.paintHuella(svg, HU.huellaLevels(r.segments, it.duration), {
+    flags: HU.flaggedSlices(r, it.duration),
+    titles: (i) => `${fmtTime(i * slice)} – ${fmtTime((i + 1) * slice)}`,
+  });
 }
 
 async function startProcessing() {
@@ -512,7 +572,7 @@ async function startProcessing() {
 async function processItem(item) {
   item.state = 'working'; item.error = null;
   const jobId = uid();
-  S.job = { id: jobId, item, t0: performance.now(), stageStart: performance.now(), blocks: null };
+  S.job = { id: jobId, item, t0: performance.now(), stageStart: performance.now(), blocks: null, partial: [], upto: 0 };
   selectItem(item.id);
   setStage('decode');
   startSweep();
@@ -522,7 +582,7 @@ async function processItem(item) {
     const s = S.settings;
     const res = await callWorker({
       jobId, type: 'transcribe', audio: samples, language: s.language || null,
-      modelId: s.model, device: resolveDevice(), diarize: s.diarize, blockSec: 300,
+      modelId: s.model, device: resolveDevice(), diarize: s.diarize, blockSec: blockSecFor(item.duration),
     }, [samples.buffer]);
     if (res.type === 'cancelled') { item.state = 'ready'; toast(t('toast_cancelled')); return false; }
 
@@ -557,7 +617,7 @@ async function processItem(item) {
     return false;
   } finally {
     S.job = null;
-    cancelAnimationFrame(S.rafSweep);
+    clearInterval(S.rafSweep);
     if (S.currentId === item.id) renderResult();
     renderQueue();
   }
@@ -629,6 +689,7 @@ function renderResult() {
   $('#btnSpk').hidden = !(r && r.segments.some((s) => s.speaker != null));
   if (!has) closeFind();
   F.onRenderResult?.();
+  renderResultHuella();
   updateUndoButtons();
   renderTranscript();
   renderSens();
@@ -639,6 +700,7 @@ function renderTranscript() {
   const it = current(), box = $('#transcript');
   box.replaceChildren();
   if (!it) return;
+  if (!it.result && it.state === 'working' && S.job?.item === it) { renderLive(box); return; }
   if (!it.result) { box.append(h('p', { class: 'placeholder', text: placeholderFor(it) })); return; }
   const r = it.result, ts = S.settings.showTimestamps;
   if (!r.segments.length) { box.append(h('p', { class: 'placeholder', text: t('ph_empty') })); return; }
@@ -702,9 +764,11 @@ function updateUndoButtons() {
   $('#btnUndo').disabled = !it?.undo?.length;
   $('#btnRedo').disabled = !it?.redo?.length;
 }
+let huRaf = 0;
 function markEdited(it) {
   it.dirty = true;
   F.onEdited?.();
+  cancelAnimationFrame(huRaf); huRaf = requestAnimationFrame(renderResultHuella);
   scheduleSave(it);
   renderQueue();
   const stats = $('#resChips');
@@ -820,6 +884,12 @@ function bindPlayer() {
     seekTo(((e.clientX - r.left) / r.width) * it.duration);
   });
   new ResizeObserver(() => drawCurrentWave()).observe($('.wave-wrap'));
+  $('#resHuella').addEventListener('click', (e) => {
+    const p = e.target.closest('[data-i]'), it = current();
+    if (!p || !it?.duration) return;
+    const sec = (+p.dataset.i * it.duration) / HU.CELLS;
+    if (it.url) seekTo(sec, true); else goToTime(sec);
+  });
   $('#resName').addEventListener('input', (e) => {
     const it = current();
     if (!it?.result) return;
@@ -1248,7 +1318,13 @@ async function renderHistory() {
         const v = e.target.value.trim().replace(/^#/, '').toLowerCase();
         if (v && !(x.tags || []).includes(v)) updateHistTags(x, [...(x.tags || []), v]);
       } });
-    return h('li', { class: 'hist-item' },
+    const thumb = h('div', { class: 'hi-thumb', 'aria-hidden': 'true' });
+    const tsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    tsv.setAttribute('class', 'huella thumb');
+    thumb.append(tsv);
+    HU.buildHuella(tsv);
+    HU.paintHuella(tsv, HU.huellaLevels(x.segments, x.duration), { flags: HU.flaggedSlices(x, x.duration) });
+    return h('li', { class: 'hist-item' }, thumb,
       h('div', { class: 'hi-main' },
         h('strong', { text: x.name }),
         h('span', { class: 'muted-text', text: `${new Date(x.createdAt).toLocaleString(getLang())} · ${fmtDuration(x.duration)} · ${t('chip_words', { n: nf().format(words) })}` }),
@@ -1356,7 +1432,7 @@ function init() {
   Object.assign(F, initFeatures({
     S, $, $$, h, t, toast, confirmDialog, audio, uid,
     current, pushUndo, markEdited, renderResult, renderTranscript, renderHistory, seekTo, jumpToSegment, drawCurrentWave,
-    rangeInSpan, setHighlight, motionOn, persist, exportOpts, activeView, showView, syncSettings,
+    rangeInSpan, setHighlight, motionOn, persist, exportOpts, activeView, showView, syncSettings, applyAppearance,
   }));
   bindSettings();
   bindNav();
