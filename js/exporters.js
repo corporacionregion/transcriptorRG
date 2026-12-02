@@ -266,7 +266,7 @@ export function docToHTML(doc, logo = null) {
     .org{display:flex;align-items:center;gap:10pt;border-bottom:1px solid #c9cedd;padding-bottom:6pt;margin-bottom:14pt}
     .org img{max-height:34pt;max-width:130pt}.org span{color:#5a647a;font-size:10pt}.org span:before{content:"· "}
     h1{font-size:21pt;margin:0 0 3pt}.sub{color:#5a647a;font-style:italic;font-size:12pt;margin:0 0 14pt}
-    h2{font-size:14pt;color:${/^#[0-9a-f]{6}$/i.test(doc.accent || '') ? doc.accent : '#3a4bd0'};margin:18pt 0 6pt;break-after:avoid}
+    h2{font-size:14pt;color:${/^#[0-9a-f]{6}$/i.test(doc.accent || '') ? doc.accent : '#6a4cf0'};margin:18pt 0 6pt;break-after:avoid}
     p{margin:0 0 7pt}.just{text-align:justify}.note{color:#5a647a;font-style:italic;font-size:10pt;margin-top:12pt}
     .pb{break-before:page}div.pb{height:0}
     table{border-collapse:collapse;width:100%}.meta th{width:30%;text-align:left;background:#eef0f8;font-size:10.5pt}

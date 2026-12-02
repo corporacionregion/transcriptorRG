@@ -29,8 +29,8 @@ export const DEFAULTS = {
   tplResp: '',
   tplContact: '',
   tplConsent: '',         // vacío = texto base
-  brandColor: '#3a4bd0',  // color de la institución (panal y documentos)
-  v: 2,
+  brandColor: '#6a4cf0',  // color de la institución (panal y documentos)
+  v: 3,
 };
 
 function read(key, fallback) {
@@ -47,7 +47,9 @@ export function loadSettings() {
   const saved = read('tr.settings', {});
   const s = { ...DEFAULTS, ...saved };
   // v2: la precarga del modelo queda apagada por defecto (página más liviana)
-  if (!saved.v || saved.v < 2) { s.preload = false; s.v = 2; }
+  if (!saved.v || saved.v < 2) { s.preload = false; }
+  // v3: nuevo estilo; el color por defecto anterior pasa al nuevo
+  if (!saved.v || saved.v < 3) { if (!saved.brandColor || saved.brandColor.toLowerCase() === '#3a4bd0') s.brandColor = DEFAULTS.brandColor; s.v = 3; }
   return s;
 }
 export const saveSettings = (s) => write('tr.settings', s);

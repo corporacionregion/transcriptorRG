@@ -19,6 +19,10 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 - Seudonimización consistente (Persona A, B…) con tabla de equivalencias que se descarga y nunca se guarda en el navegador.
 - Diccionario del equipo (importar, exportar, y `diccionario-equipo.txt` público de esta página) y copias de seguridad en un archivo.
 - Documentos institucionales (acta, entrevista, testimonio con consentimiento) en Word o PDF, con logo y encabezado de la Corporación.
+- Estilo neobrutalista con íconos Tabler (MIT) y fuentes Space Grotesk, DM Sans y Space Mono (OFL), todo alojado en la propia página (sin servidores de terceros).
+- Logo de Corporación Región tomado del manual de marca 2025 (`img/`), usado sin bordes ni sombras, como exige el manual.
+- Colmena en 3D mientras se transcribe: abejas traen el texto de cada tramo y la celda sube según cuánto se habló (canvas 2D; se detiene sola cuando no hay movimiento).
+- En escritorio (desde 1024×640) la página encaja en la ventana sin desplazamiento; en pantallas menores se desplaza normalmente.
 - Tema claro/oscuro, alto contraste, tamaño de letra, animaciones opcionales, interfaz en español e inglés.
 
 ## Estructura
@@ -26,6 +30,7 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 - `js/main.js`: lógica de la interfaz. `js/worker.js`: modelo (corre fuera del hilo principal).
 - `js/analysis.js`: funciones puras (estadísticas, datos sensibles, diccionario…), con pruebas en `tests/`.
 - `js/features.js`: paneles, marcadores, corrección, extractos, seudonimización, respaldo y plantillas. `js/extras.js` y `js/templates.js`: su lógica pura, con pruebas.
+- `js/colmena.js`: colmena 3D con abejas. `js/huella.js`: huella del audio (SVG). `js/icons.js`: íconos.
 - `js/store.js`, `js/exporters.js`, `js/audio.js`, `js/i18n.js`.
 - `diccionario-equipo.txt`: diccionario compartido (es público: sin nombres de personas ni datos sensibles).
 

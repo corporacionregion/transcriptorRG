@@ -6,9 +6,10 @@ import * as EX from './exporters.js';
 import * as TP from './templates.js';
 import * as store from './store.js';
 import { fmtTime, fmtDuration, basicStats } from './analysis.js';
+import { icon } from './icons.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const KIND_ICON = { cita: '❝', hecho: '✔', compromiso: '🤝', denuncia: '⚠' };
+export const KIND_ICON = { cita: 'quote', hecho: 'circle-check', compromiso: 'heart-handshake', denuncia: 'speakerphone' };
 export const KIND_COLOR = { cita: '#4a62f0', hecho: '#1d9a60', compromiso: '#d98a0b', denuncia: '#d6335f' };
 
 export function initFeatures(c) {
@@ -112,12 +113,12 @@ export function initFeatures(c) {
       h('button', { class: 'ts-btn', type: 'button', onclick: () => c.seekTo(m.t, false), text: fmtTime(m.t) }),
       h('input', { type: 'text', value: m.label, placeholder: t('marker_ph'), 'aria-label': t('marker_ph'), maxlength: '200',
         oninput: (e) => { m.label = e.target.value; c.markEdited(it); } }),
-      h('button', { class: 'x', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMarker(m.id), text: '✕' }))) : []));
+      h('button', { class: 'x', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMarker(m.id) }, icon('x')))) : []));
   }
   function noteButton(i) {
     const r = cur()?.result, has = !!(r && i in r.notes);
     return h('button', { class: `note-btn${has ? ' has' : ''}`, type: 'button', 'data-note': i,
-      title: has ? r.notes[i] || t('note_add') : t('note_add'), 'aria-label': t('note_add'), text: '💬' });
+      title: has ? r.notes[i] || t('note_add') : t('note_add'), 'aria-label': t('note_add') }, icon('message-circle'));
   }
   function openNote(i) {
     const it = cur(), r = it?.result;
@@ -146,7 +147,7 @@ export function initFeatures(c) {
         h('button', { class: 'link', type: 'button', onclick: () => c.jumpToSegment(i), title: seg.text, text: seg.text }),
         h('button', { class: 'x', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => {
           c.pushUndo(); delete r.notes[i]; c.markEdited(it); refreshAll(); c.renderTranscript();
-        }, text: '✕' }),
+        } }, icon('x')),
         area);
     }));
   }
@@ -199,10 +200,10 @@ export function initFeatures(c) {
   }
   function renderKindButtons() {
     const mk = (k, i) => h('button', { class: `kind-btn k-${k}`, type: 'button', 'data-kind': k, onmousedown: (e) => e.preventDefault(), onclick: () => addMark(k) },
-      `${KIND_ICON[k]} ${kindLabel(k)}`, h('kbd', { text: `Alt+${i + 1}` }));
+      icon(KIND_ICON[k]), kindLabel(k), h('kbd', { text: `Alt+${i + 1}` }));
     $('#kindBtns').replaceChildren(...X.MARK_KINDS.map(mk));
     $('#selTools').replaceChildren(...X.MARK_KINDS.map((k) => h('button', { class: `k-${k}`, type: 'button', title: `Alt+${X.MARK_KINDS.indexOf(k) + 1}`,
-      onmousedown: (e) => e.preventDefault(), onclick: () => addMark(k), text: `${KIND_ICON[k]} ${kindLabel(k)}` })));
+      onmousedown: (e) => e.preventDefault(), onclick: () => addMark(k) }, icon(KIND_ICON[k]), kindLabel(k))));
   }
   const extractRows = () => {
     const r = cur()?.result;
@@ -219,13 +220,13 @@ export function initFeatures(c) {
     const rows = extractRows();
     ul.replaceChildren(...rows.map((e) => {
       const sel = h('select', { 'aria-label': t('kind_label'), onchange: (ev) => { c.pushUndo(); setGroup(e.group, { kind: ev.target.value }); refreshAll(); c.drawCurrentWave(); } },
-        ...X.MARK_KINDS.map((k) => h('option', { value: k, selected: k === e.kind, text: `${KIND_ICON[k]} ${kindLabel(k)}` })));
+        ...X.MARK_KINDS.map((k) => h('option', { value: k, selected: k === e.kind, text: kindLabel(k) })));
       return h('li', { class: `mini k-${e.kind}` },
         sel,
         h('button', { class: 'ts-btn', type: 'button', onclick: () => c.seekTo(e.time, false), text: fmtTime(e.time) }),
         h('button', { class: 'x', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => {
           c.pushUndo(); r.marks = r.marks.filter((m) => (m.group || m.id) !== e.group); c.markEdited(it); refreshAll(); c.drawCurrentWave();
-        }, text: '✕' }),
+        } }, icon('x')),
         h('p', { class: 'excerpt', text: e.text.length > 220 ? `${e.text.slice(0, 220)}…` : e.text }),
         h('div', { class: 'meta-line' }, e.speaker ? h('span', { text: e.speaker }) : null),
         h('input', { type: 'text', value: e.note, placeholder: t('quote_note_ph'), 'aria-label': t('quote_note_ph'), maxlength: '500', style: { 'grid-column': '1 / -1' },
@@ -260,7 +261,19 @@ export function initFeatures(c) {
     };
   };
 
-  function logoData() { return store.loadLogo(); }
+  // Logo de Región incluido en la página (img/logo-region.svg), convertido a PNG para Word y PDF.
+  let builtinLogo = null;
+  (async () => {
+    try {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'img/logo-region.svg'; });
+      const cv = document.createElement('canvas'); cv.width = 600; cv.height = Math.round(600 * (img.naturalHeight || 120) / (img.naturalWidth || 330));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      builtinLogo = { data: cv.toDataURL('image/png'), w: cv.width, h: cv.height, builtin: true };
+      renderLogoPrev();
+    } catch { /* sin logo incluido */ }
+  })();
+  function logoData() { return store.loadLogo() || builtinLogo; }
   const brandFields = () => ({
     project: S.settings.tplProject, city: S.settings.tplCity, responsible: S.settings.tplResp,
     contact: S.settings.tplContact, consent: S.settings.tplConsent,
@@ -289,7 +302,7 @@ export function initFeatures(c) {
     if (!r) { box.replaceChildren(h('p', { class: 'hint', text: t('stats_empty') })); return; }
     const st = basicStats(r.segments, it.duration);
     const reviewed = Object.keys(r.reviewed).filter((i) => r.segments[i]).length;
-    const kinds = X.MARK_KINDS.map((k) => `${KIND_ICON[k]} ${new Set(r.marks.filter((m) => m.kind === k).map((m) => m.group || m.id)).size}`).join('  ');
+    const kinds = X.MARK_KINDS.map((k) => `${kindLabel(k).slice(0, 1)}${new Set(r.marks.filter((m) => m.kind === k).map((m) => m.group || m.id)).size}`).join(' · ');
     const cell = (v, l) => h('div', {}, h('b', { text: v }), h('span', { text: l }));
     box.replaceChildren(h('div', { class: 'sum-grid' },
       cell(fmtDuration(it.duration), t('st_duration')), cell(new Intl.NumberFormat().format(st.words), t('st_words')),
@@ -537,7 +550,7 @@ export function initFeatures(c) {
   // ===================== Documentos institucionales =====================
   function renderLogoPrev() {
     const logo = logoData();
-    $('#logoPrev').hidden = !logo; $('#btnLogoClear').hidden = !logo;
+    $('#logoPrev').hidden = !logo; $('#btnLogoClear').hidden = !store.loadLogo();
     if (logo) $('#logoPrev').src = logo.data;
   }
   async function loadLogoFile(file) {
@@ -592,7 +605,7 @@ export function initFeatures(c) {
     $('#btnLogoClear').addEventListener('click', () => { store.clearLogo(); renderLogoPrev(); });
     const setBrand = (hex) => { S.settings.brandColor = hex; c.persist(); c.applyAppearance(); };
     $('#setBrand').addEventListener('input', (e) => setBrand(e.target.value));
-    $('#btnBrandReset').addEventListener('click', () => setBrand('#3a4bd0'));
+    $('#btnBrandReset').addEventListener('click', () => setBrand('#6a4cf0'));
     $('#btnBrandLogo').addEventListener('click', async () => {
       const logo = logoData();
       if (!logo) { toast(t('brand_no_logo'), 'warn'); return; }

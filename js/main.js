@@ -9,6 +9,8 @@ import { t, setLang, applyI18n, getLang } from './i18n.js';
 import * as XT from './extras.js';
 import { initFeatures } from './features.js';
 import * as HU from './huella.js';
+import { Colmena } from './colmena.js';
+import { icon, setIcon } from './icons.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -87,8 +89,8 @@ function applyAppearance() {
   root.dataset.contrast = s.contrast ? 'high' : 'normal';
   root.dataset.motion = s.motion ? 'on' : 'off';
   root.style.fontSize = `${16 * s.fontScale}px`;
-  root.style.setProperty('--brand', /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#3a4bd0');
-  if ($('#setBrand')) $('#setBrand').value = /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#3a4bd0';
+  root.style.setProperty('--brand', /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#6a4cf0');
+  if ($('#setBrand')) $('#setBrand').value = /^#[0-9a-f]{6}$/i.test(s.brandColor) ? s.brandColor : '#6a4cf0';
   setLang(s.uiLang);
   $('#setFontOut').textContent = `${Math.round(s.fontScale * 100)} %`;
   $('#setGapOut').textContent = `${s.paraGap} s`;
@@ -254,7 +256,7 @@ function renderQueue() {
         h('span', { class: 'q-name', text: it.result?.name || it.name }),
         h('span', { class: 'q-meta', text: meta })),
       h('span', { class: 'q-state', text: label }),
-      h('button', { class: 'q-x', type: 'button', 'aria-label': t('remove'), title: t('remove'), disabled: it.state === 'working', onclick: () => removeItem(it.id), text: '✕' }));
+      h('button', { class: 'q-x', type: 'button', 'aria-label': t('remove'), title: t('remove'), disabled: it.state === 'working', onclick: () => removeItem(it.id) }, icon('x')));
   }));
   const done = S.queue.filter((i) => i.state === 'done' && i.result).length;
   $('#btnZip').hidden = done < 2;
@@ -502,28 +504,33 @@ function onPartial({ jobId, segments, upto }) {
 }
 function renderLive(box) {
   const j = S.job;
-  const hsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  hsv.id = 'liveHuella'; hsv.setAttribute('class', 'huella big');
+  // la colmena se conserva entre redibujos para no repetir el vuelo de las abejas
+  if (!j.hive) {
+    const cv = h('canvas', { class: 'colmena', role: 'img', 'aria-label': t('huella_label') });
+    j.hive = { el: cv, api: null };
+  }
   const wrap = h('div', { class: 'live', id: 'live' },
     h('div', { class: 'live-head' },
-      hsv,
+      j.hive.el,
       h('div', { class: 'live-info' },
         h('div', { id: 'livePct', class: 'live-pct', text: '0 %' }),
         h('div', { id: 'liveState', class: 'muted-text', text: t('live_listening') }),
         h('p', { class: 'hint', text: t('live_hint') }))),
     h('div', { id: 'liveText', class: 'live-text', 'aria-live': 'polite' }));
   box.append(wrap);
-  HU.buildHuella($('#liveHuella', wrap), { label: t('huella_label') });
-  if (j) updateLive();
+  if (!j.hive.api) {
+    j.hive.api = new Colmena(j.hive.el, { reduced: !motionOn() });
+    j.hive.api.setActive(true);
+  } else j.hive.api.fit();
+  updateLive();
 }
 function updateLive() {
   const j = S.job, it = j?.item;
-  const svg = $('#liveHuella');
-  if (!j || !svg || !it) return;
+  if (!j || !it || !j.hive?.api || !$('#live')) return;
   const dur = it.duration || 1, upto = Math.min(dur, j.upto || 0);
   const levels = HU.huellaLevels(j.partial, dur, HU.CELLS, upto);
   const now = levels.findIndex((x) => x == null);
-  HU.paintHuella(svg, levels, { now });
+  j.hive.api.setLevels(levels, now);
   const pct = Math.round((upto / dur) * 100);
   $('#livePct').textContent = `${pct} %`;
   $('#liveState').textContent = upto ? t('live_state', { a: fmtTime(upto), b: fmtTime(dur) }) : t('live_listening');
@@ -616,6 +623,7 @@ async function processItem(item) {
     toast(item.error, 'warn');
     return false;
   } finally {
+    S.job?.hive?.api?.destroy();
     S.job = null;
     clearInterval(S.rafSweep);
     if (S.currentId === item.id) renderResult();
@@ -673,7 +681,7 @@ function renderResult() {
   $('#player').hidden = !it.url;
   $('#totTime').textContent = fmtTime(it.duration);
   $('#curTime').textContent = fmtTime(audio.currentTime || 0);
-  $('#btnPlay').textContent = audio.paused ? '▶' : '❚❚';
+  setIcon($('#btnPlay'), audio.paused ? 'player-play' : 'player-pause');
 
   const chips = [];
   if (it.duration) chips.push(fmtDuration(it.duration));
@@ -708,7 +716,7 @@ function renderTranscript() {
     : h('button', { class: `spk spk-${id % 6}`, type: 'button', 'data-i': i, title: t('spk_change'), text: spkName(r, id) });
   const seg = (s, i) => h('span', { class: `seg${r.reviewed?.[i] ? ' reviewed' : ''}`, contenteditable: 'true', spellcheck: 'true', 'data-i': i, role: 'textbox', 'aria-label': t('seg_label') }, s.text);
   const tsBtn = (sec) => h('button', { class: 'ts-btn', type: 'button', 'data-seek': sec, title: t('seek_here'), 'aria-label': t('seek_here'), disabled: !it.url },
-    '▶', ts ? ` ${fmtTime(sec)}` : '');
+    icon('player-play', 'i xs'), ts ? ` ${fmtTime(sec)}` : '');
 
   const frag = document.createDocumentFragment();
   if (S.settings.view === 'paragraphs') {
@@ -863,7 +871,7 @@ function drawCurrentWave(sweep = null) {
 }
 function bindPlayer() {
   audio.addEventListener('play', () => {
-    $('#btnPlay').textContent = '❚❚';
+    setIcon($('#btnPlay'), 'player-pause');
     const tick = () => {
       if (audio.paused) return;
       $('#curTime').textContent = fmtTime(audio.currentTime);
@@ -873,8 +881,8 @@ function bindPlayer() {
     };
     cancelAnimationFrame(S.rafPlay); tick();
   });
-  audio.addEventListener('pause', () => { $('#btnPlay').textContent = '▶'; cancelAnimationFrame(S.rafPlay); });
-  audio.addEventListener('ended', () => { $('#btnPlay').textContent = '▶'; drawCurrentWave(); });
+  audio.addEventListener('pause', () => { setIcon($('#btnPlay'), 'player-play'); cancelAnimationFrame(S.rafPlay); });
+  audio.addEventListener('ended', () => { setIcon($('#btnPlay'), 'player-play'); drawCurrentWave(); });
   $('#btnPlay').addEventListener('click', togglePlay);
   $('#selRate').addEventListener('change', (e) => { audio.playbackRate = +e.target.value; });
   $('#wave').addEventListener('click', (e) => {
@@ -1173,10 +1181,10 @@ function animateNumber(el, to, decimals = 0) {
   };
   requestAnimationFrame(tick);
 }
-function statCard(icon, label, value, { sub = '', decimals = 0, text = null } = {}) {
+function statCard(ic, label, value, { sub = '', decimals = 0, text = null } = {}) {
   const val = h('div', { class: 'val' });
   if (text != null) val.textContent = text; else animateNumber(val, value, decimals);
-  return h('div', { class: 'card stat' }, h('span', { class: 'ic', 'aria-hidden': 'true', text: icon }),
+  return h('div', { class: 'card stat' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, icon(ic)),
     h('div', {}, val, h('div', { class: 'lbl', text: label }), sub ? h('small', { text: sub }) : null));
 }
 
@@ -1189,12 +1197,12 @@ function renderStats() {
     const st = basicStats(r.segments, it.duration);
     const cards = $('#statCards');
     cards.replaceChildren(...[
-      statCard('⏱', t('st_duration'), 0, { text: fmtDuration(it.duration) }),
-      statCard('💬', t('st_words'), st.words),
-      statCard('⚡', t('st_wpm'), st.wpm),
-      statCard('🔤', t('st_unique'), st.unique),
-      r.silence ? statCard('🤫', t('st_silences'), r.silence.count, { sub: `${fmtDuration(r.silence.total)} · ${Math.round(r.silence.ratio * 100)} %` }) : null,
-      statCard('⚙', t('st_proc'), 0, { text: fmtDuration(r.elapsed), sub: r.elapsed ? t('st_speed', { x: (it.duration / r.elapsed).toFixed(1) }) : '' }),
+      statCard('clock', t('st_duration'), 0, { text: fmtDuration(it.duration) }),
+      statCard('message-circle', t('st_words'), st.words),
+      statCard('bolt', t('st_wpm'), st.wpm),
+      statCard('letter-case', t('st_unique'), st.unique),
+      r.silence ? statCard('volume-off', t('st_silences'), r.silence.count, { sub: `${fmtDuration(r.silence.total)} · ${Math.round(r.silence.ratio * 100)} %` }) : null,
+      statCard('cpu', t('st_proc'), 0, { text: fmtDuration(r.elapsed), sub: r.elapsed ? t('st_speed', { x: (it.duration / r.elapsed).toFixed(1) }) : '' }),
     ].filter(Boolean));
 
     // hablantes
@@ -1245,10 +1253,10 @@ function goToTime(sec) {
 function renderUsage() {
   const u = store.loadUsage();
   $('#usageCards').replaceChildren(
-    statCard('🎧', t('us_audios'), u.audios),
-    statCard('🕒', t('us_hours'), 0, { text: fmtDuration(u.seconds) }),
-    statCard('💬', t('us_words'), u.words),
-    statCard('⚙', t('us_proc'), 0, { text: fmtDuration(u.proc) }));
+    statCard('headphones', t('us_audios'), u.audios),
+    statCard('clock-hour-4', t('us_hours'), 0, { text: fmtDuration(u.seconds) }),
+    statCard('message-circle', t('us_words'), u.words),
+    statCard('cpu', t('us_proc'), 0, { text: fmtDuration(u.proc) }));
   const days = lastDays(u.days, 14);
   const W = 560, H = 170, pad = 22, bw = W / days.length;
   const maxMin = Math.max(1, ...days.map((d) => d.seconds / 60));
