@@ -281,6 +281,12 @@ function addFiles(files, { recording = false } = {}) {
   showView('transcribe');
 }
 
+function decodeErrorText(e) {
+  const m = `${e?.name || ''} ${e?.message || ''}`;
+  if (/memory|alloc|RangeError/i.test(m)) return `${t('err_memory')} (${e.message || e.name})`;
+  return `${t('err_decode')} (${e?.name || 'error'}${e?.message ? `: ${e.message}` : ''})`;
+}
+
 async function prepareItem(item) {
   try {
     const samples = await AU.decodeMono16k(item.file);
@@ -299,7 +305,7 @@ async function prepareItem(item) {
   } catch (e) {
     console.warn(e);
     item.state = 'error';
-    item.error = t('err_decode');
+    item.error = decodeErrorText(e);
   }
   renderQueue();
   updateStartBtn();
@@ -733,7 +739,9 @@ async function processItem(item) {
   } catch (e) {
     console.warn(e);
     item.state = 'error';
-    item.error = /fetch|network|load failed|import|module/i.test(e.message) ? t('err_network') : `${t('q_error')}: ${e.message}`;
+    item.error = /fetch|network|load failed|import|module/i.test(e.message) ? t('err_network')
+      : /memory|allocation|alloc|RangeError|out of bounds|abort/i.test(`${e.name} ${e.message}`) ? `${t('err_memory')} (${e.message})`
+      : `${t('q_error')}: ${e.message}`;
     toast(item.error, 'warn');
     return false;
   } finally {
