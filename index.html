@@ -125,22 +125,7 @@
               </div>
             </div>
             <button id="btnCopy" class="btn small" type="button" data-i18n-title="copy_title" title="Copiar (Alt+C)"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg> <span data-i18n="copy">Copiar</span></button>
-            <div class="menu-wrap">
-              <button id="btnExport" class="btn small primary" type="button" aria-haspopup="true" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span data-i18n="export">Exportar</span> <svg class="i chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
-              <div id="exportMenu" class="menu" role="menu" hidden>
-                <button role="menuitem" data-fmt="docx">Word (.docx)</button>
-                <button role="menuitem" data-fmt="txt">Texto (.txt)</button>
-                <button role="menuitem" data-fmt="pdf">PDF (<span data-i18n="print_dialog">diálogo de impresión</span>)</button>
-                <button role="menuitem" data-fmt="md">Markdown (.md)</button>
-                <button role="menuitem" data-fmt="srt">Subtítulos (.srt)</button>
-                <button role="menuitem" data-fmt="vtt">Subtítulos (.vtt)</button>
-                <hr>
-                <button role="menuitem" data-fmt="tpl" data-i18n="exp_tpl">Documento institucional…</button>
-                <button role="menuitem" data-fmt="ext-docx" data-i18n="exp_ext_docx">Ficha de extractos (.docx)</button>
-                <button role="menuitem" data-fmt="ext-csv" data-i18n="exp_ext_csv">Ficha de extractos (.csv)</button>
-                <button role="menuitem" data-fmt="ext-pdf" data-i18n="exp_ext_pdf">Ficha de extractos (PDF)</button>
-              </div>
-            </div>
+            <button id="btnExport" class="btn small primary" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span data-i18n="export">Exportar</span></button>
           </div>
 
           <div id="corrBar" class="corrbar" hidden>
@@ -188,12 +173,19 @@
                 </section>
 
                 <section id="pane-quotes" class="pane" role="tabpanel" hidden>
-                  <p class="hint" data-i18n="quotes_hint">Selecciona texto en la transcripción y elige un tipo (o Alt+1…4). Con ellos se arma la ficha de extractos.</p>
+                  <p class="hint" data-i18n="quotes_hint">Selecciona texto o haz doble clic sobre una frase y elige un tipo (o Alt+1…4). Se ajusta a frases completas para que cada extracto tenga sentido.</p>
+                  <label class="chk-row"><input id="chkSnap" type="checkbox" checked /> <span data-i18n="snap_label">Ajustar a frases completas</span></label>
                   <div id="kindBtns" class="kind-btns"></div>
+                  <div class="sug-box">
+                    <div class="row wrap">
+                      <button id="btnSuggest" class="btn small" type="button"><svg class="i" aria-hidden="true"><use href="#i-sparkles"/></svg> <span data-i18n="suggest_btn">Sugerir extractos</span></button>
+                      <button id="btnSugAll" class="btn small ghost" type="button" hidden data-i18n="sug_all">Agregar todas</button>
+                    </div>
+                    <ul id="sugList" class="mini-list sug-list"></ul>
+                  </div>
                   <ul id="quoteList" class="mini-list"></ul>
                   <div class="row wrap">
                     <button id="btnExtDocx" class="btn small" type="button" data-i18n="exp_ext_docx">Ficha de extractos (.docx)</button>
-                    <button id="btnExtCsv" class="btn small" type="button" data-i18n="exp_ext_csv">Ficha de extractos (.csv)</button>
                   </div>
                 </section>
 
@@ -404,11 +396,18 @@
   </form>
 </dialog>
 
-<dialog id="dlgTpl">
-  <form method="dialog" id="tplForm">
-    <h2 data-i18n="tpl_title">Documento institucional</h2>
-    <div class="field"><label for="tplKey" data-i18n="tpl_type">Tipo de documento</label>
-      <select id="tplKey"><option value="acta" data-i18n="tpl_acta">Acta de reunión</option><option value="entrevista" data-i18n="tpl_entrevista">Entrevista</option><option value="testimonio" data-i18n="tpl_testimonio">Testimonio con consentimiento</option></select></div>
+<dialog id="dlgExport" class="dlg-wiz">
+  <form method="dialog" id="expForm">
+    <header class="wiz-head">
+      <h2 data-i18n="export">Exportar</h2>
+      <ol class="wiz-steps" aria-label="Pasos"><li data-s="1" data-i18n="exp_s1">¿Qué necesitas?</li><li data-s="2" data-i18n="exp_s2">Detalles</li><li data-s="3" data-i18n="exp_s3">Formato</li></ol>
+    </header>
+    <section class="wiz-step" data-step="1"><div id="expCards" class="exp-cards"></div></section>
+    <section class="wiz-step" data-step="2" hidden>
+      <input type="hidden" id="tplKey">
+      <div id="expInfo" class="exp-info"></div>
+      <div class="field" data-f="tsopts"><label class="chk-row"><input id="expTs" type="checkbox"> <span data-i18n="exp_ts">Incluir minutos</span></label>
+        <label class="chk-row"><input id="expParas" type="checkbox"> <span data-i18n="exp_paras">Agrupar en párrafos</span></label></div>
     <div class="grid-form">
       <div class="field" data-f="project"><label for="tplProject" data-i18n="tpl_project">Proyecto</label><input id="tplProject" type="text" autocomplete="off"></div>
       <div class="field" data-f="date"><label for="tplDate" data-i18n="tpl_date">Fecha</label><input id="tplDate" type="date"></div>
@@ -421,11 +420,19 @@
     <div class="field" data-f="contact"><label for="tplContact2" data-i18n="tpl_contact">Correo de contacto para solicitudes sobre datos personales</label><input id="tplContact2" type="text" autocomplete="off"></div>
     <fieldset class="checks-box" data-f="checks"><legend data-i18n="tpl_checks">Autorizaciones marcadas de antemano</legend><div id="tplChecks"></div>
       <small data-i18n="tpl_checks_hint">Déjalas sin marcar si la persona va a decidir en papel.</small></fieldset>
-    <div class="field"><label data-i18n="tpl_format">Formato</label>
-      <div class="chips"><label class="chip-radio"><input type="radio" name="tplFmt" value="docx" checked> Word (.docx)</label>
-      <label class="chip-radio"><input type="radio" name="tplFmt" value="pdf"> PDF</label></div></div>
-    <p class="hint" data-i18n="tpl_note">Incluye el logo y el encabezado de la Corporación. Los extractos marcados llenan los compromisos y la tabla de citas. Los datos personales de esta ventana no se guardan.</p>
-    <div class="dlg-actions"><button class="btn ghost" value="cancel" data-i18n="cancel">Cancelar</button><button class="btn primary" value="ok" data-i18n="tpl_make">Generar</button></div>
+    </section>
+    <section class="wiz-step" data-step="3" hidden>
+      <div id="expFormats" class="chips"></div>
+      <p id="expSummary" class="hint"></p>
+      <p class="hint" data-i18n="tpl_note">Incluye el logo y el encabezado de la Corporación.</p>
+    </section>
+    <div class="dlg-actions">
+      <button class="btn ghost" value="cancel" data-i18n="cancel">Cancelar</button>
+      <span class="grow"></span>
+      <button id="expBack" class="btn ghost" type="button" data-i18n="back">Atrás</button>
+      <button id="expNext" class="btn primary" type="button" data-i18n="next">Siguiente</button>
+      <button id="expGo" class="btn primary" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-download"/></svg> <span data-i18n="export">Exportar</span></button>
+    </div>
   </form>
 </dialog>
 

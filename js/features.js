@@ -170,7 +170,8 @@ export function initFeatures(c) {
     if (!r) return;
     const sel = selectionRanges();
     if (!sel) { toast(t('mark_need_sel'), 'warn'); setTab('quotes'); openSide('quotes'); return; }
-    const marks = X.marksFromRanges(r.segments, sel.ranges, kind);
+    const flow = X.buildFlow(r.segments), a = sel.ranges[0], z = sel.ranges[sel.ranges.length - 1];
+    const marks = X.marksFromGlobal(r.segments, X.globalOf(flow, a.seg, a.start), X.globalOf(flow, z.seg, z.end), kind, { snap: S.settings.snapSentences !== false });
     if (!marks.length) { toast(t('mark_need_sel'), 'warn'); return; }
     c.pushUndo();
     r.marks.push(...marks);
@@ -200,9 +201,9 @@ export function initFeatures(c) {
     $('#selTools').replaceChildren(...X.MARK_KINDS.map((k) => h('button', { class: `k-${k}`, type: 'button', title: `Alt+${X.MARK_KINDS.indexOf(k) + 1}`,
       onmousedown: (e) => e.preventDefault(), onclick: () => addMark(k) }, icon(KIND_ICON[k]), kindLabel(k))));
   }
-  const extractRows = () => {
+  const extractRows = (context = false) => {
     const r = cur()?.result;
-    return r ? X.buildExtracts(r, { speakerName: (id) => `${t('speaker')} ${id + 1}` }) : [];
+    return r ? X.buildExtracts(r, { speakerName: (id) => `${t('speaker')} ${id + 1}`, context }) : [];
   };
   function setGroup(group, patch) {
     const it = cur(), r = it?.result;
@@ -212,7 +213,7 @@ export function initFeatures(c) {
   function renderQuotes() {
     const it = cur(), r = it?.result, ul = $('#quoteList');
     ul.dataset.empty = t('quotes_empty');
-    const rows = extractRows();
+    const rows = extractRows(true);
     ul.replaceChildren(...rows.map((e) => {
       const sel = h('select', { 'aria-label': t('kind_label'), onchange: (ev) => { c.pushUndo(); setGroup(e.group, { kind: ev.target.value }); refreshAll(); c.drawCurrentWave(); } },
         ...X.MARK_KINDS.map((k) => h('option', { value: k, selected: k === e.kind, text: kindLabel(k) })));
@@ -222,11 +223,74 @@ export function initFeatures(c) {
         h('button', { class: 'x', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => {
           c.pushUndo(); r.marks = r.marks.filter((m) => (m.group || m.id) !== e.group); c.markEdited(it); refreshAll(); c.drawCurrentWave();
         } }, icon('x')),
-        h('p', { class: 'excerpt', text: e.text.length > 220 ? `${e.text.slice(0, 220)}…` : e.text }),
+        h('p', { class: 'excerpt', text: e.text }),
+        (e.context?.before || e.context?.after)
+          ? h('details', { class: 'ctx' }, h('summary', { text: t('quote_ctx') }),
+            h('p', {}, e.context.before ? h('span', { class: 'ctx-t', text: `${e.context.before} ` }) : null, h('mark', { text: e.text }), e.context.after ? h('span', { class: 'ctx-t', text: ` ${e.context.after}` }) : null))
+          : null,
         h('div', { class: 'meta-line' }, e.speaker ? h('span', { text: e.speaker }) : null),
         h('input', { type: 'text', value: e.note, placeholder: t('quote_note_ph'), 'aria-label': t('quote_note_ph'), maxlength: '500', style: { 'grid-column': '1 / -1' },
           oninput: (ev) => setGroup(e.group, { note: ev.target.value }) }));
     }));
+  }
+  // ----- Sugerencias automáticas: frases completas con señales de compromiso, denuncia, dato o idea propia -----
+  const sugs = new WeakMap(); // por audio; no se guarda en el historial
+  function renderSuggestions() {
+    const it = cur(), ul = $('#sugList'), list = (it && sugs.get(it)) || [];
+    $('#btnSugAll').hidden = !list.length;
+    ul.replaceChildren(...list.map((sg, k) => h('li', { class: `mini k-${sg.kind}` },
+      h('span', { class: 'sug-kind', title: t(`sug_why_${sg.kind}`) }, icon(KIND_ICON[sg.kind]), kindLabel(sg.kind)),
+      h('button', { class: 'ts-btn', type: 'button', onclick: () => c.seekTo(sg.time, false), text: fmtTime(sg.time) }),
+      h('button', { class: 'x', type: 'button', title: t('sug_dismiss'), 'aria-label': t('sug_dismiss'), onclick: () => { list.splice(k, 1); renderSuggestions(); } }, icon('x')),
+      h('p', { class: 'excerpt', text: sg.text }),
+      h('div', { class: 'meta-line' }, h('span', { text: t(`sug_why_${sg.kind}`) }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => acceptSuggestion(sg) }, icon('check'), t('sug_add'))))));
+  }
+  function acceptSuggestion(sg, quiet = false) {
+    const it = cur(), r = it?.result, list = sugs.get(it) || [];
+    if (!r) return false;
+    const flow = X.buildFlow(r.segments);
+    if (flow.text.slice(sg.gs, sg.ge) !== sg.text) { toast(t('sug_stale'), 'warn'); sugs.delete(it); renderSuggestions(); return false; }
+    const marks = X.marksFromGlobal(r.segments, sg.gs, sg.ge, sg.kind, { snap: false });
+    if (!marks.length) return false;
+    if (!quiet) c.pushUndo();
+    r.marks.push(...marks);
+    const k = list.indexOf(sg); if (k >= 0) list.splice(k, 1);
+    c.markEdited(it);
+    if (!quiet) { refreshAll(); c.drawCurrentWave(); toast(t('mark_added', { k: kindLabel(sg.kind) }), 'ok'); }
+    return true;
+  }
+  function runSuggest() {
+    const it = cur(), r = it?.result;
+    if (!r) return;
+    const list = X.suggestExtracts(r);
+    sugs.set(it, list);
+    renderSuggestions();
+    toast(list.length ? t('sug_found', { n: list.length }) : t('sug_none'), list.length ? 'ok' : 'warn');
+  }
+  function acceptAllSuggestions() {
+    const it = cur(), list = [...(sugs.get(it) || [])];
+    if (!list.length) return;
+    c.pushUndo();
+    let n = 0;
+    for (const sg of list) if (acceptSuggestion(sg, true)) n++;
+    refreshAll(); c.drawCurrentWave(); renderSuggestions();
+    if (n) toast(t('mark_added', { k: `${n}` }), 'ok');
+  }
+  // Doble clic: selecciona la frase completa bajo el cursor
+  function selectSentenceFromDblClick() {
+    const r = cur()?.result, sel = selectionRanges();
+    if (!r || !sel) return;
+    const flow = X.buildFlow(r.segments), { sentences } = X.splitSentences(r.segments);
+    const a = sel.ranges[0], g = X.globalOf(flow, a.seg, a.start);
+    const sn = X.sentenceAt(sentences, g);
+    if (!sn) return;
+    const rs = X.rangesFromGlobal(flow, sn.gs, sn.ge);
+    const sp0 = $(`#transcript .seg[data-i="${rs[0].seg}"]`), sp1 = $(`#transcript .seg[data-i="${rs[rs.length - 1].seg}"]`);
+    const r0 = sp0 && c.rangeInSpan(sp0, rs[0].start, rs[0].end), r1 = sp1 && c.rangeInSpan(sp1, rs[rs.length - 1].start, rs[rs.length - 1].end);
+    if (!r0 || !r1) return;
+    const rg = new Range(); rg.setStart(r0.startContainer, r0.startOffset); rg.setEnd(r1.endContainer, r1.endOffset);
+    const gs = getSelection(); gs.removeAllRanges(); gs.addRange(rg);
   }
   function refreshMarkHighlights() {
     const r = cur()?.result;
@@ -279,10 +343,7 @@ export function initFeatures(c) {
     if (!r.marks.length) { toast(t('quotes_none'), 'warn'); setTab('quotes'); openSide('quotes'); return; }
     const base = EX.safeName(r.name);
     try {
-      if (fmt === 'csv') {
-        const rows = extractRows().map((e) => [e.n, fmtTime(e.time), e.speaker, kindLabel(e.kind), e.text, e.note]);
-        EX.download(`${base} - extractos.csv`, X.toCSV([['N.º', t('csv_minute'), t('csv_speaker'), t('csv_type'), t('csv_text'), t('csv_note')], ...rows]), 'text/csv;charset=utf-8');
-      } else {
+      {
         const doc = TP.buildDoc(r, 'extractos', brandFields(), { ...c.exportOpts(), speakerLabel: t('speaker') });
         doc.accent = S.settings.brandColor;
         if (fmt === 'pdf') EX.printDoc(doc, logoData());
@@ -310,7 +371,7 @@ export function initFeatures(c) {
   // ===================== Refrescos =====================
   function refreshAll() {
     const r = cur()?.result;
-    renderMarkers(); renderNotes(); renderQuotes();
+    renderMarkers(); renderNotes(); renderQuotes(); renderSuggestions();
     $('#cntMarks').textContent = r && (r.markers.length + Object.keys(r.notes).length) ? String(r.markers.length + Object.keys(r.notes).length) : '';
     $('#cntQuotes').textContent = r ? String(extractRows().length || '') : '';
     refreshMarkHighlights();
@@ -329,7 +390,7 @@ export function initFeatures(c) {
   }
   function onRenderResult() {
     const has = !!cur()?.result;
-    ['#btnCorr', '#btnMarker', '#btnMarkerSide', '#btnExtDocx', '#btnExtCsv'].forEach((s) => { $(s).disabled = !has; });
+    ['#btnCorr', '#btnMarker', '#btnMarkerSide', '#btnExtDocx'].forEach((s) => { $(s).disabled = !has; });
     applyLayout();
     if (!has && corr.on) setCorr(false);
   }
@@ -608,51 +669,111 @@ export function initFeatures(c) {
       setBrand(hex); toast(t('brand_logo_ok', { c: hex }), 'ok');
     });
   }
-  function tplVisibility() {
-    const key = $('#tplKey').value, fields = TP.TEMPLATES[key].fields;
-    $$('#dlgTpl [data-f]').forEach((el) => { el.hidden = !fields.includes(el.dataset.f); });
-    $('#tplPeopleLbl').textContent = t(`tpl_people_${key}`);
+  // ===================== Asistente de exportación (3 pasos) =====================
+  const EXP_KINDS = [
+    { key: 'transcripcion', icon: 'file-text', fmts: ['docx', 'pdf', 'txt', 'md'], fields: [], opts: true },
+    { key: 'extractos', icon: 'quote', fmts: ['docx', 'pdf'], doc: true },
+    { key: 'informe', icon: 'list-check', fmts: ['docx', 'pdf'], doc: true },
+    { key: 'acta', icon: 'notes', fmts: ['docx', 'pdf'], doc: true },
+    { key: 'entrevista', icon: 'headphones', fmts: ['docx', 'pdf'], doc: true },
+    { key: 'testimonio', icon: 'shield-lock', fmts: ['docx', 'pdf'], doc: true },
+    { key: 'subtitulos', icon: 'clock', fmts: ['srt', 'vtt'], fields: [] },
+  ];
+  const FMT_LABEL = { docx: 'Word (.docx)', pdf: 'PDF', txt: 'Texto (.txt)', md: 'Markdown (.md)', srt: 'SubRip (.srt)', vtt: 'WebVTT (.vtt)' };
+  const expKind = () => EXP_KINDS.find((k) => k.key === $('#tplKey').value) || EXP_KINDS[0];
+  const wiz = { step: 1 };
+  function setStep(n) {
+    wiz.step = n;
+    $$('#dlgExport .wiz-step').forEach((el) => { el.hidden = +el.dataset.step !== n; });
+    $$('#dlgExport .wiz-steps li').forEach((li) => { li.classList.toggle('on', +li.dataset.s === n); li.classList.toggle('done', +li.dataset.s < n); });
+    $('#expBack').hidden = n === 1; $('#expNext').hidden = n === 3; $('#expGo').hidden = n !== 3;
+    if (n === 2) prepareDetails();
+    if (n === 3) prepareFormats();
   }
-  function openTemplateDialog() {
+  function renderExpCards() {
+    $('#expCards').replaceChildren(...EXP_KINDS.map((k) => h('button', {
+      type: 'button', class: `exp-card${$('#tplKey').value === k.key ? ' on' : ''}`, 'aria-pressed': String($('#tplKey').value === k.key),
+      onclick: () => { $('#tplKey').value = k.key; renderExpCards(); setStep(k.key === 'subtitulos' ? 3 : 2); },
+    }, icon(k.icon), h('strong', { text: t(`exp_k_${k.key}`) }), h('small', { text: t(`exp_d_${k.key}`) }))));
+  }
+  function prepareDetails() {
+    const k = expKind(), r = cur()?.result;
+    const fields = k.doc ? TP.TEMPLATES[k.key].fields : (k.fields || []);
+    $$('#dlgExport [data-f]').forEach((el) => { el.hidden = el.dataset.f === 'tsopts' ? !k.opts : !fields.includes(el.dataset.f); });
+    if (['acta', 'entrevista', 'testimonio'].includes(k.key)) $('#tplPeopleLbl').textContent = t(`tpl_people_${k.key}`);
+    $('#expTs').checked = !!S.settings.showTimestamps; $('#expParas').checked = S.settings.view === 'paragraphs';
+    // qué se incluye y avisos
+    const info = [];
+    if (r && (k.doc || k.key === 'transcripcion')) {
+      const rows = X.buildExtracts(r);
+      if (k.doc) {
+        if (rows.length) {
+          const by = X.MARK_KINDS.map((m) => [m, rows.filter((e) => e.kind === m).length]).filter(([, n]) => n).map(([m, n]) => `${n} ${kindLabel(m).toLowerCase()}`).join(', ');
+          info.push(h('p', { class: 'exp-note ok' }, icon('circle-check'), t('exp_n_extracts', { n: rows.length, d: by })));
+        } else {
+          info.push(h('p', { class: 'exp-note warn' }, icon('alert-triangle'), t('exp_no_extracts'),
+            h('button', { class: 'btn small', type: 'button', onclick: () => { $('#dlgExport').close('cancel'); setTab('quotes'); openSide('quotes'); } }, t('exp_go_extracts'))));
+        }
+      }
+      const n = S.sens.filter((d) => d.checked).length;
+      info.push(h('p', { class: `exp-note ${n ? 'warn' : ''}` }, icon('shield-lock'), n ? t('exp_sens_warn', { n }) : t('exp_sens_scan')));
+    }
+    $('#expInfo').replaceChildren(...info);
+  }
+  function prepareFormats() {
+    const k = expKind();
+    const want = S.expFmt && k.fmts.includes(S.expFmt) ? S.expFmt : k.fmts[0];
+    $('#expFormats').replaceChildren(...k.fmts.map((fm) => h('label', { class: 'chip-radio' }, h('input', { type: 'radio', name: 'expFmt', value: fm, checked: fm === want }), ` ${FMT_LABEL[fm]}`)));
+    $('#expSummary').textContent = `${t('exp_summary', { k: t(`exp_k_${k.key}`), f: FMT_LABEL[want] })}. ${t('exp_fmt_note')}`;
+    $('#expFormats').onchange = () => { const v = $('input[name="expFmt"]:checked').value; $('#expSummary').textContent = `${t('exp_summary', { k: t(`exp_k_${k.key}`), f: FMT_LABEL[v] })}. ${t('exp_fmt_note')}`; };
+  }
+  function openExportDialog() {
     const it = cur(), r = it?.result;
     if (!r) return;
     const s = S.settings;
-    $('#tplKey').value = S.tplKey || 'acta';
+    $('#tplKey').value = EXP_KINDS.some((k) => k.key === S.expKey) ? S.expKey : 'transcripcion';
     $('#tplProject').value = s.tplProject; $('#tplCity2').value = s.tplCity; $('#tplResp2').value = s.tplResp; $('#tplContact2').value = s.tplContact;
     $('#tplDate').value = today(); $('#tplPlace').value = ''; $('#tplTopic').value = '';
     $('#tplPeople').value = Object.values(r.speakerNames || {}).filter((v) => v && v.trim()).join('\n');
     $('#tplChecks').replaceChildren(...TP.CONSENT_CHECKS.map(([k, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k }), h('span', { text: label }))));
-    tplVisibility();
-    $('#dlgTpl').returnValue = '';
-    $('#dlgTpl').showModal();
+    renderExpCards();
+    setStep(1);
+    $('#dlgExport').returnValue = '';
+    $('#dlgExport').showModal();
   }
-  async function makeTemplate() {
+  async function runExport() {
     const it = cur(), r = it?.result;
     if (!r) return;
-    const key = $('#tplKey').value;
-    S.tplKey = key;
-    const s = S.settings;
-    s.tplProject = $('#tplProject').value.trim(); s.tplCity = $('#tplCity2').value.trim();
-    s.tplResp = $('#tplResp2').value.trim();
-    if (!$('#dlgTpl [data-f="contact"]').hidden) s.tplContact = $('#tplContact2').value.trim();
-    c.persist(); syncControls();
-    const f = {
-      project: s.tplProject, city: s.tplCity, date: $('#tplDate').value, place: $('#tplPlace').value.trim(), topic: $('#tplTopic').value.trim(),
-      responsible: s.tplResp, people: $('#tplPeople').value, contact: s.tplContact, consent: s.tplConsent,
-      checks: $$('#tplChecks input:checked').map((x) => x.value),
-    };
-    const fmt = $('input[name="tplFmt"]:checked', $('#dlgTpl')).value;
-    const doc = TP.buildDoc(r, key, f, { ...c.exportOpts(), speakerLabel: t('speaker') });
-    doc.accent = S.settings.brandColor;
+    const k = expKind(), fmt = $('input[name="expFmt"]:checked')?.value || k.fmts[0];
+    S.expKey = k.key; S.expFmt = fmt;
+    const s = S.settings, base = EX.safeName(r.name);
     try {
-      if (fmt === 'pdf') EX.printDoc(doc, logoData());
-      else EX.download(`${EX.safeName(r.name)} - ${TP.TEMPLATES[key].label}.docx`, await EX.docToDOCX(doc, logoData()));
-      it.dirty = false;
+      if (!k.doc) {
+        const over = k.opts ? { timestamps: $('#expTs').checked, paras: $('#expParas').checked } : {};
+        await c.doExport(fmt, over);
+      } else {
+        s.tplProject = $('#tplProject').value.trim(); s.tplCity = $('#tplCity2').value.trim(); s.tplResp = $('#tplResp2').value.trim();
+        if (!$('#dlgExport [data-f="contact"]').hidden) s.tplContact = $('#tplContact2').value.trim();
+        c.persist(); syncControls();
+        const fl = {
+          project: s.tplProject, city: s.tplCity, date: $('#tplDate').value, place: $('#tplPlace').value.trim(), topic: $('#tplTopic').value.trim(),
+          responsible: s.tplResp, people: $('#tplPeople').value, contact: s.tplContact, consent: s.tplConsent,
+          checks: $$('#tplChecks input:checked').map((x) => x.value),
+        };
+        const doc = TP.buildDoc(r, k.key, fl, { ...c.exportOpts(), speakerLabel: t('speaker') });
+        doc.accent = s.brandColor;
+        if (fmt === 'pdf') EX.printDoc(doc, logoData());
+        else EX.download(`${base} - ${TP.TEMPLATES[k.key].label}.docx`, await EX.docToDOCX(doc, logoData()));
+        it.dirty = false;
+      }
+      $('#dlgExport').close('ok');
+      toast(t('exp_done'), 'ok');
     } catch (e) { console.warn(e); toast(t('err_export'), 'warn'); }
   }
   function bindTpl() {
-    $('#tplKey').addEventListener('change', tplVisibility);
-    $('#dlgTpl').addEventListener('close', () => { if ($('#dlgTpl').returnValue === 'ok') makeTemplate(); });
+    $('#expNext').addEventListener('click', () => setStep(Math.min(3, wiz.step + 1)));
+    $('#expBack').addEventListener('click', () => setStep(expKind().key === 'subtitulos' && wiz.step === 3 ? 1 : Math.max(1, wiz.step - 1)));
+    $('#expGo').addEventListener('click', runExport);
   }
 
   // ===================== Teclado =====================
@@ -692,13 +813,17 @@ export function initFeatures(c) {
     $('#btnMarker').addEventListener('click', () => addMarker());
     $('#btnMarkerSide').addEventListener('click', () => addMarker());
     $('#btnExtDocx').addEventListener('click', () => exportExtracts('docx'));
-    $('#btnExtCsv').addEventListener('click', () => exportExtracts('csv'));
     $('#wave').addEventListener('dblclick', (e) => {
       const it = cur();
       if (!it?.duration || !it.result) return;
       const rc = e.currentTarget.getBoundingClientRect();
       addMarker(((e.clientX - rc.left) / rc.width) * it.duration);
     });
+    $('#btnSuggest').addEventListener('click', runSuggest);
+    $('#btnSugAll').addEventListener('click', acceptAllSuggestions);
+    const snap = $('#chkSnap'); snap.checked = S.settings.snapSentences !== false;
+    snap.addEventListener('change', () => { S.settings.snapSentences = snap.checked; c.persist(); });
+    $('#transcript').addEventListener('dblclick', (e) => { if (!e.target.closest('.note-btn')) selectSentenceFromDblClick(); });
     $('#transcript').addEventListener('click', (e) => { const nb = e.target.closest('.note-btn'); if (nb) openNote(+nb.dataset.note); });
     document.addEventListener('selectionchange', () => { clearTimeout(selTimer); selTimer = setTimeout(updateSelTools, 90); });
     $('#transcript').addEventListener('scroll', () => { if (!$('#selTools').hidden) updateSelTools(); }, { passive: true });
@@ -710,7 +835,7 @@ export function initFeatures(c) {
 
   return {
     decorate, onEdited, onRenderResult, onKey, onTick, beforeResume, onSens, waveExtras, noteButton,
-    syncControls, openSide, exportExtracts, openTemplateDialog, refreshAll,
+    syncControls, openSide, exportExtracts, openExportDialog, refreshAll,
     onSelectItem() { if (corr.on) setCorr(false); hideSelTools(); },
     onViewChange(name) { if (name !== 'transcribe' && S.focus) setFocus(false); if (name !== 'transcribe') hideSelTools(); refreshMarkHighlights(); },
     hasUnsavedBook: () => S.pseudoDirty && S.pseudoBook.map.size > 0,

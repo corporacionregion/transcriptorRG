@@ -16,6 +16,7 @@ export const DEFAULTS = {
   showTimestamps: false,
   autoDict: true,
   preload: false,
+  snapSentences: true,   // los extractos se ajustan a frases completas
   saveHistory: true,     // activado por defecto, con aviso la primera vez
   sensitiveWords: '',
   sideOpen: true,         // panel lateral del resultado

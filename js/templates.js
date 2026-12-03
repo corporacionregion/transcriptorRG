@@ -23,6 +23,8 @@ export const CONSENT_CHECKS = [
 ];
 
 export const TEMPLATES = {
+  extractos: { label: 'Ficha de extractos', fields: ['project', 'city', 'date', 'topic', 'responsible'] },
+  informe: { label: 'Informe de hallazgos', fields: ['project', 'city', 'date', 'topic', 'responsible'] },
   acta: { label: 'Acta de reunión', fields: ['project', 'city', 'date', 'place', 'topic', 'responsible', 'people'] },
   entrevista: { label: 'Entrevista', fields: ['project', 'city', 'date', 'place', 'topic', 'responsible', 'people'] },
   testimonio: { label: 'Testimonio con consentimiento', fields: ['project', 'city', 'date', 'place', 'topic', 'responsible', 'people', 'contact', 'consent', 'checks'] },
@@ -61,10 +63,34 @@ export function buildDoc(r, key, f = {}, o = {}) {
       meta: meta([['Documento', r.name], ['Proyecto', f.project], ['Duración', fmtTime(r.duration)], ['Fecha', date]]),
       sections: [{
         kind: 'table', heading: 'Extractos destacados', widths: [5, 9, 16, 15, 55],
-        cols: ['N.º', 'Minuto', 'Hablante', 'Tipo', 'Texto y nota'],
-        rows: extracts.map((e) => [String(e.n), fmtTime(e.time), e.speaker, KIND_LABEL[e.kind] || e.kind, e.note ? `${e.text}\n— Nota: ${e.note}` : e.text]),
+        cols: ['N.º', 'Minuto', 'Hablante', 'Tipo', 'Texto, contexto y nota'],
+        rows: buildExtracts(r, { speakerName: spkName, context: true }).map((e) => {
+          const ctx = [e.context?.before && `…${e.context.before}`, e.context?.after && `${e.context.after}…`].filter(Boolean);
+          return [String(e.n), fmtTime(e.time), e.speaker, KIND_LABEL[e.kind] || e.kind,
+            [e.text, ctx.length ? `Contexto: ${ctx.join(' [extracto] ')}` : '', e.note ? `— Nota: ${e.note}` : ''].filter(Boolean).join('\n')];
+        }),
         empty: 'No hay extractos marcados.',
       }],
+    };
+  }
+
+  if (key === 'informe') {
+    const full = buildExtracts(r, { speakerName: spkName, context: true });
+    const order = ['compromiso', 'denuncia', 'hecho', 'cita'];
+    const plural = { compromiso: 'Compromisos', denuncia: 'Denuncias', hecho: 'Hechos para verificar', cita: 'Citas destacadas' };
+    const counts = order.map((k) => [plural[k], String(full.filter((e) => e.kind === k).length)]).filter(([, n]) => n !== '0');
+    const sections = [{ kind: 'table', heading: 'Resumen', widths: [70, 30], cols: ['Tipo', 'Cantidad'], rows: counts, empty: 'No hay extractos marcados.' }];
+    for (const k of order) {
+      const rows = full.filter((e) => e.kind === k).map((e) => {
+        const ctx = [e.context?.before && `…${e.context.before}`, e.context?.after && `${e.context.after}…`].filter(Boolean);
+        return [fmtTime(e.time), e.speaker, [e.text, ctx.length ? `Contexto: ${ctx.join(' [extracto] ')}` : '', e.note ? `— Nota: ${e.note}` : ''].filter(Boolean).join('\n')];
+      });
+      if (rows.length) sections.push({ kind: 'table', heading: plural[k], widths: [10, 18, 72], cols: ['Minuto', 'Hablante', 'Texto, contexto y nota'], rows });
+    }
+    return {
+      ...base, title: 'Informe de hallazgos', subtitle: f.topic || r.name,
+      meta: meta([['Documento', r.name], ['Proyecto', f.project], ['Fecha', date], ['Lugar', place], ['Responsable', f.responsible], ['Duración', fmtTime(r.duration)]]),
+      sections,
     };
   }
 

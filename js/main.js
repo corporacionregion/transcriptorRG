@@ -1232,12 +1232,10 @@ const exportOpts = () => ({
   timestamps: S.settings.showTimestamps, paras: S.settings.view === 'paragraphs',
   gap: S.settings.paraGap, speakerLabel: t('speaker'),
 });
-async function doExport(fmt) {
+async function doExport(fmt, over = {}) {
   const it = current();
   if (!it?.result) return;
-  const r = it.result, o = exportOpts(), base = EX.safeName(r.name);
-  if (fmt === 'tpl') { F.openTemplateDialog?.(); return; }
-  if (fmt.startsWith('ext-')) { F.exportExtracts?.(fmt.slice(4)); return; }
+  const r = it.result, o = { ...exportOpts(), ...over }, base = EX.safeName(r.name);
   try {
     if (fmt === 'txt') EX.download(`${base}.txt`, EX.toTXT(r, o));
     else if (fmt === 'srt') EX.download(`${base}.srt`, EX.toSRT(r, o), 'application/x-subrip;charset=utf-8');
@@ -1265,12 +1263,7 @@ async function exportZip() {
   } catch (e) { console.warn(e); toast(t('err_export'), 'warn'); }
 }
 function bindExport() {
-  const menu = $('#exportMenu'), btn = $('#btnExport');
-  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
-  menu.addEventListener('click', (e) => { const b = e.target.closest('[data-fmt]'); if (b) { close(); doExport(b.dataset.fmt); } });
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  $('#btnExport').addEventListener('click', () => F.openExportDialog?.());
   // Menú «Más»: opciones de uso ocasional
   const more = $('#moreMenu'), moreBtn = $('#btnMore');
   const closeMore = () => { more.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); };
@@ -1446,7 +1439,7 @@ function init() {
   Object.assign(F, initFeatures({
     S, $, $$, h, t, toast, confirmDialog, audio, uid,
     current, pushUndo, markEdited, renderResult, renderTranscript, renderHistory, seekTo, jumpToSegment, drawCurrentWave,
-    rangeInSpan, setHighlight, motionOn, persist, exportOpts, activeView, showView, syncSettings, applyAppearance,
+    rangeInSpan, setHighlight, motionOn, persist, exportOpts, doExport, activeView, showView, syncSettings, applyAppearance,
   }));
   bindSettings();
   bindNav();

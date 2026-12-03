@@ -11,11 +11,11 @@ Página web que transcribe audios con Whisper **dentro del navegador**. El audio
 - Detector de datos sensibles (teléfonos, correos, documentos, direcciones, nombres) con ocultación en un clic.
 - Flujo simple: sueltas el audio y la transcripción empieza sola, con una colmena de abejas que se llena al ritmo del avance y las últimas frases debajo. Al terminar aparecen solo las herramientas de un audio ya transcrito y un botón «Nuevo audio».
 - Historial local opcional (solo texto, nunca audio) con búsqueda y etiquetas.
-- Exportar a TXT, Word, PDF (diálogo de impresión), Markdown, SRT y VTT.
+- Asistente de exportación en 3 pasos (¿qué necesitas? → detalles → formato): transcripción, ficha de extractos, informe de hallazgos, acta, entrevista, testimonio con consentimiento y subtítulos. Formatos: Word, PDF, TXT, Markdown, SRT y VTT. Sin CSV.
 - Espacio de trabajo en paneles: onda fija arriba, texto al centro y panel lateral (notas, extractos, datos sensibles, resumen) que se redimensiona y se oculta; modo enfoque a pantalla completa.
 - Marcadores sobre la onda (Alt+M o doble clic) y notas por frase.
 - Modo corrección (Alt+K): bucle por frase, retroceso al reanudar, avance con una tecla y progreso de frases revisadas.
-- Extractos destacados por tipo (cita, hecho verificable, compromiso, denuncia) con ficha en Word, PDF o CSV.
+- Extractos por frase completa: la selección se ajusta a los límites de la frase (doble clic selecciona la frase), los trozos contiguos se unen en un texto continuo, se puede ver el contexto y hay sugerencias automáticas por tipo (cita, hecho verificable, compromiso, denuncia) que se aceptan una a una o todas. Alimentan la ficha de extractos y el informe de hallazgos.
 - Seudonimización consistente (Persona A, B…) con tabla de equivalencias que se descarga y nunca se guarda en el navegador.
 - Diccionario del equipo (importar, exportar, y `diccionario-equipo.txt` público de esta página) y copias de seguridad en un archivo.
 - Documentos institucionales (acta, entrevista, testimonio con consentimiento) en Word o PDF, con logo y encabezado de la Corporación.

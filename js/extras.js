@@ -36,6 +36,191 @@ export function marksFromRanges(segments, ranges, kind) {
   return out;
 }
 
+// ===================== Frases completas e ideas =====================
+// Whisper entrega trozos que cortan a mitad de frase. Para extractos útiles se trabaja sobre el
+// texto continuo: se detectan frases (puntuación, cambio de hablante, pausas largas) y la selección
+// se ajusta a frases completas.
+const ABBR = new Set(['sr', 'sra', 'srta', 'dr', 'dra', 'ing', 'lic', 'prof', 'av', 'cra', 'cll', 'no', 'núm', 'num', 'art', 'etc', 'vs', 'pág', 'tel', 'cel', 'mr', 'mrs', 'ms', 'st']);
+const CONNECT = /^(y|e|o|u|pero|porque|pues|sino|aunque|entonces|o sea|es decir|ya que|que|and|but|because|so|or)\b/i;
+
+// Texto continuo + mapa de cada trozo (a: inicio, b: fin dentro del texto continuo).
+export function buildFlow(segments) {
+  let text = '';
+  const map = [];
+  segments.forEach((sg, i) => {
+    const t = sg.text ?? '';
+    if (text && !/\s$/.test(text) && !/^\s/.test(t)) text += ' ';
+    map.push({ seg: i, a: text.length, b: text.length + t.length });
+    text += t;
+  });
+  return { text, map };
+}
+
+// Posición global → posiciones por trozo.
+export function rangesFromGlobal(flow, gs, ge) {
+  const out = [];
+  for (const m of flow.map) {
+    const a = Math.max(gs, m.a), b = Math.min(ge, m.b);
+    if (b > a) out.push({ seg: m.seg, start: a - m.a, end: b - m.a });
+  }
+  return out;
+}
+
+export function globalOf(flow, seg, pos) {
+  const m = flow.map[seg];
+  return m ? m.a + pos : 0;
+}
+
+const wordCount = (t) => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
+
+export function splitSentences(segments, { gapSec = 2, maxWords = 55 } = {}) {
+  const flow = buildFlow(segments);
+  const T = flow.text;
+  const cut = new Set([0]);
+  // 1) puntuación final (con protección de abreviaturas, iniciales y decimales)
+  const re = /[.!?…]+["”»')\]]*(?=\s|$)/g;
+  let m;
+  while ((m = re.exec(T))) {
+    const end = m.index + m[0].length;
+    const before = T.slice(0, m.index).match(/([\p{L}]+)$/u)?.[1] || '';
+    if (m[0][0] === '.' && m[0].length === 1 && (ABBR.has(before.toLowerCase()) || (before.length === 1 && /\p{Lu}/u.test(before)))) continue;
+    let k = end;
+    while (k < T.length && /\s/.test(T[k])) k++;
+    if (k >= T.length) continue;
+    if (m[0][0] === '.' && /\p{Ll}/u.test(T[k])) continue; // «etc. y luego…»: la frase sigue
+    cut.add(k);
+  }
+  // 2) cambio de hablante y pausas largas entre trozos
+  for (let i = 1; i < segments.length; i++) {
+    const a = segments[i - 1], b = segments[i];
+    const gap = (b.start ?? 0) - (a.end ?? a.start ?? 0);
+    const endsOpen = /[,;:]\s*$/.test(a.text ?? '');
+    if ((a.speaker != null || b.speaker != null) && a.speaker !== b.speaker) cut.add(flow.map[i].a);
+    else if (gap >= gapSec && !endsOpen) cut.add(flow.map[i].a);
+  }
+  const pts = [...cut].sort((x, y) => x - y);
+  const raw = [];
+  for (let i = 0; i < pts.length; i++) {
+    let a = pts[i], b = i + 1 < pts.length ? pts[i + 1] : T.length;
+    while (a < b && /\s/.test(T[a])) a++;
+    while (b > a && /\s/.test(T[b - 1])) b--;
+    if (b > a) raw.push([a, b]);
+  }
+  // 3) frases demasiado largas (sin puntuación): se parten en el límite de trozo más natural
+  const segAt = (g) => { let lo = 0, hi = flow.map.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (flow.map[mid].a <= g) lo = mid; else hi = mid - 1; } return lo; };
+  const parts = [];
+  for (const [a, b] of raw) {
+    let cur = a;
+    while (wordCount(T.slice(cur, b)) > maxWords) {
+      const target = cur + Math.round((b - cur) * (maxWords * 0.7 / wordCount(T.slice(cur, b))));
+      let best = -1, bestD = Infinity;
+      for (let i = segAt(cur) + 1; i < flow.map.length && flow.map[i].a < b; i++) {
+        const g = flow.map[i].a;
+        if (g <= cur + 20) continue;
+        const open = /[,;]\s*$/.test(segments[i - 1].text ?? '') ? -40 : 0;
+        const d = Math.abs(g - target) + open;
+        if (d < bestD) { bestD = d; best = g; }
+      }
+      if (best < 0) break;
+      parts.push([cur, best]); cur = best;
+      while (cur < b && /\s/.test(T[cur])) cur++;
+    }
+    parts.push([cur, b]);
+  }
+  return {
+    flow,
+    sentences: parts.map(([a, b]) => {
+      const i0 = segAt(a), i1 = segAt(Math.max(a, b - 1));
+      const sg0 = segments[i0], sg1 = segments[i1];
+      return { gs: a, ge: b, text: T.slice(a, b), seg0: i0, seg1: i1, time: sg0.start ?? 0, end: sg1.end ?? sg1.start ?? 0, speaker: sg0.speaker };
+    }),
+  };
+}
+
+// Amplía [gs, ge) hasta cubrir las frases completas que toca.
+export function snapToSentences(sentences, gs, ge) {
+  const hit = sentences.filter((s) => s.ge > gs && s.gs < ge);
+  if (!hit.length) return { gs, ge };
+  return { gs: hit[0].gs, ge: hit[hit.length - 1].ge };
+}
+
+// La frase (o frases) que contiene una posición global.
+export function sentenceAt(sentences, g) {
+  return sentences.find((s) => g >= s.gs && g <= s.ge) || sentences.find((s) => s.gs >= g) || null;
+}
+
+// Crea marcas desde posiciones globales; con snap se ajustan a frases completas.
+export function marksFromGlobal(segments, gs, ge, kind, { snap = true } = {}) {
+  const { flow, sentences } = splitSentences(segments);
+  const r = snap ? snapToSentences(sentences, gs, ge) : { gs, ge };
+  return marksFromRanges(segments, rangesFromGlobal(flow, r.gs, r.ge), kind);
+}
+
+// Sugerencias: frases completas con señales de compromiso, denuncia, dato verificable o idea propia.
+const SIGNALS = {
+  compromiso: [
+    [3, /\b(me comprometo|nos comprometemos|se comprometio|se comprometieron|prometo|prometemos|prometio|prometieron|garantizo|garantizamos|cumpliremos|entregaremos|haremos|nos corresponde|queda comprometido)\b/],
+    [1, /\b(vamos a|voy a|tenemos que|debemos|hay que|tendremos|nos toca|a mas tardar|para el proximo)\b/],
+  ],
+  denuncia: [
+    [3, /\b(denuncio|denunciamos|denuncia|denunciar|incumpl\w+|irregularidad\w*|corrupcion|sobrecosto\w*|exigimos|exijo|vulner\w+|amenaz\w+|ilegal\w*|abuso\w*|atropell\w+|abandono|desalojo\w*)\b/],
+    [2, /\b(no (nos )?(han|ha|hemos) (cumplido|respondido|entregado|pagado|escuchado|informado)|nunca (nos )?(llego|respondio|cumplio|dijeron|avisaron)|sin (consulta|aviso|socializacion|participacion)|nadie nos)\b/],
+  ],
+  hecho: [
+    [2, /\b\d[\d.,]*\s*(%|por ciento|millones|millon|mil|pesos|metros|kilometros|hectareas|familias|personas|viviendas|casas|anos|meses|dias|obras|barrios|comunas)\b/],
+    [1, /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b(19|20)\d\d\b/],
+    [1, /\b(alcaldia|contraloria|procuraduria|secretaria|concejo|metro|edu|empresa|contrato|licitacion|resolucion|decreto|acuerdo)\b/],
+  ],
+  cita: [
+    [2, /\b(creo que|pienso que|para mi|la verdad|lo importante|es fundamental|lo que necesitamos|nosotros|nuestra|nuestro|queremos|sentimos|esto significa|lo que pasa es)\b/],
+  ],
+};
+
+export function suggestExtracts(r, { max = 15, minWords = 7 } = {}) {
+  const segments = r.segments || [];
+  if (!segments.length) return [];
+  const { flow, sentences } = splitSentences(segments);
+  // ideas completas: una frase que empieza con conector se une a la anterior (mismo hablante, sin pausa larga)
+  const ideas = [];
+  for (const s of sentences) {
+    const prev = ideas[ideas.length - 1];
+    if (prev && prev.speaker === s.speaker && (CONNECT.test(s.text) || /^\p{Ll}/u.test(s.text)) && s.time - prev.end < 2 && wordCount(prev.text + ' ' + s.text) <= 70) {
+      prev.ge = s.ge; prev.text = flow.text.slice(prev.gs, prev.ge); prev.seg1 = s.seg1; prev.end = s.end;
+    } else ideas.push({ ...s });
+  }
+  // lo ya marcado no se vuelve a sugerir
+  const marked = new Set();
+  for (const m of r.marks || []) marked.add(m.seg);
+  const cand = [];
+  for (const s of ideas) {
+    const words = wordCount(s.text);
+    if (words < minWords || s.text.trim().endsWith('?') && words < 12) continue;
+    let overlaps = false;
+    for (let i = s.seg0; i <= s.seg1; i++) if (marked.has(i)) { overlaps = true; break; }
+    if (overlaps) continue;
+    const f = fold(s.text);
+    let best = null;
+    for (const kind of ['compromiso', 'denuncia', 'hecho', 'cita']) {
+      let score = 0;
+      for (const [w, re] of SIGNALS[kind]) if (re.test(f)) score += w;
+      if (kind === 'cita' && words >= 14) score += 1;
+      if (kind === 'cita' && words >= 28) score += 1;
+      if (kind === 'cita' && score && /\d/.test(s.text)) score -= 1;
+      if (score >= 2 && (!best || score > best.score)) best = { kind, score };
+    }
+    if (best) cand.push({ ...best, gs: s.gs, ge: s.ge, text: s.text, time: s.time, speaker: s.speaker, seg0: s.seg0 });
+  }
+  cand.sort((a, b) => b.score - a.score || b.text.length - a.text.length);
+  // reparto: ningún tipo ocupa más de la mitad de la lista
+  const out = [], per = {};
+  for (const c of cand) {
+    if ((per[c.kind] || 0) >= Math.ceil(max / 2)) continue;
+    per[c.kind] = (per[c.kind] || 0) + 1; out.push(c);
+    if (out.length >= max) break;
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
 // Localiza la marca en el texto actual (el texto pudo editarse después de marcarla).
 export function resolveMark(segments, m) {
   const text = segments[m.seg]?.text;
@@ -62,7 +247,8 @@ export function normalizeMarks(r) {
 }
 
 // Filas de la ficha de extractos: las marcas de una misma selección se unen en un solo extracto.
-export function buildExtracts(r, { speakerName = (id) => `Hablante ${id + 1}` } = {}) {
+// Los trozos contiguos se unen con un espacio (frase continua); solo los saltos reales llevan «[…]».
+export function buildExtracts(r, { speakerName = (id) => `Hablante ${id + 1}`, context = false } = {}) {
   const groups = new Map();
   for (const m of r.marks || []) {
     const seg = r.segments[m.seg];
@@ -73,14 +259,39 @@ export function buildExtracts(r, { speakerName = (id) => `Hablante ${id + 1}` } 
     g.time = Math.min(g.time, seg.start);
     groups.set(m.group || m.id, g);
   }
+  const joinItems = (items) => {
+    let out = '';
+    items.forEach((m, k) => {
+      const t = m.text.replace(/\s+/g, ' ').trim();
+      if (k) {
+        const p = items[k - 1], ptxt = r.segments[p.seg]?.text ?? '', ntxt = r.segments[m.seg]?.text ?? '';
+        const contiguous = m.seg === p.seg + 1 && p.end >= ptxt.trimEnd().length && m.start <= ntxt.length - ntxt.trimStart().length;
+        out += contiguous ? ' ' : ' […] ';
+      }
+      out += t;
+    });
+    return out;
+  };
+  let sent = null;
+  const around = (first, last) => {
+    sent ||= splitSentences(r.segments);
+    const g0 = globalOf(sent.flow, first.seg, first.start), g1 = globalOf(sent.flow, last.seg, last.end);
+    const i0 = sent.sentences.findIndex((s) => s.ge > g0), i1 = sent.sentences.findIndex((s) => s.ge >= g1);
+    const a = i0 > 0 ? sent.sentences[i0 - 1] : null, b = i1 >= 0 ? sent.sentences[i1 + 1] : null;
+    return { before: a?.text ?? '', after: b?.text ?? '' };
+  };
   return [...groups.values()]
     .sort((a, b) => a.time - b.time)
-    .map((g, i) => ({
-      n: i + 1, time: g.time, kind: g.kind, group: g.items[0].group || g.items[0].id, ids: g.items.map((m) => m.id), seg: g.items[0].seg,
-      speaker: g.speaker != null ? (r.speakerNames?.[g.speaker] || speakerName(g.speaker)) : '',
-      text: g.items.sort((a, b) => a.seg - b.seg || a.start - b.start).map((m) => m.text).join(' […] '),
-      note: g.note,
-    }));
+    .map((g, i) => {
+      const items = g.items.sort((a, b) => a.seg - b.seg || a.start - b.start);
+      return {
+        n: i + 1, time: g.time, kind: g.kind, group: items[0].group || items[0].id, ids: items.map((m) => m.id), seg: items[0].seg,
+        speaker: g.speaker != null ? (r.speakerNames?.[g.speaker] || speakerName(g.speaker)) : '',
+        text: joinItems(items),
+        note: g.note,
+        ...(context ? { context: around(items[0], items[items.length - 1]) } : {}),
+      };
+    });
 }
 
 const csvCell = (v) => {

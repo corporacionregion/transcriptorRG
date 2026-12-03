@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  fold, marksFromRanges, resolveMark, normalizeMarks, buildExtracts, toCSV, newBook, pseudonymize, bookRows, bookCSV,
+  fold, buildFlow, rangesFromGlobal, splitSentences, snapToSentences, marksFromGlobal, suggestExtracts, marksFromRanges, resolveMark, normalizeMarks, buildExtracts, toCSV, newBook, pseudonymize, bookRows, bookCSV,
   mergeDictionary, makeBackup, parseBackup, sanitizeItem, ensureExtras,
 } from '../js/extras.js';
 import { detectInSegments } from '../js/analysis.js';
@@ -35,8 +35,51 @@ test('extractos: une la selección multi-frase y ordena por tiempo', () => {
   const rows = buildExtracts(r);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].speaker, 'Ana');
-  assert.equal(rows[1].text, 'a b […] c d');
+  assert.equal(rows[1].text, 'a b c d'); // trozos contiguos: frase continua
   assert.equal(rows[1].kind, 'denuncia');
+});
+
+const S1 = [
+  { start: 0, end: 3, text: ' Buenos días, nos comprometemos a entregar', speaker: 0 },
+  { start: 3, end: 6, text: ' las 120 viviendas antes de diciembre. Además,', speaker: 0 },
+  { start: 6, end: 9, text: ' el Sr. Gómez dijo que la obra costó 3.5 millones.', speaker: 0 },
+  { start: 9, end: 11, text: ' ¿Y ustedes qué opinan?', speaker: 1 },
+  { start: 11, end: 14, text: ' Creo que nunca nos han respondido sobre el desalojo', speaker: 1 },
+];
+test('frases: une trozos, respeta abreviaturas y decimales, corta por hablante', () => {
+  const { sentences } = splitSentences(S1);
+  assert.equal(sentences[0].text, 'Buenos días, nos comprometemos a entregar las 120 viviendas antes de diciembre.');
+  assert.equal(sentences[1].text, 'Además, el Sr. Gómez dijo que la obra costó 3.5 millones.');
+  assert.equal(sentences[2].text, '¿Y ustedes qué opinan?');
+  assert.equal(sentences[3].speaker, 1);
+  assert.equal(sentences[0].seg0, 0); assert.equal(sentences[0].seg1, 1);
+});
+test('selección parcial se ajusta a frase completa y se reparte en trozos', () => {
+  const { flow, sentences } = splitSentences(S1);
+  const g = flow.text.indexOf('120');
+  const sn = snapToSentences(sentences, g, g + 3);
+  assert.equal(flow.text.slice(sn.gs, sn.ge), sentences[0].text);
+  const marks = marksFromGlobal(S1, g, g + 3, 'compromiso');
+  assert.equal(marks.length, 2);
+  const rows = buildExtracts({ segments: S1, marks }, { context: true });
+  assert.equal(rows[0].text, 'Buenos días, nos comprometemos a entregar las 120 viviendas antes de diciembre.');
+  assert.equal(rows[0].context.before, '');
+  assert.ok(rows[0].context.after.startsWith('Además'));
+  assert.equal(marksFromGlobal(S1, g, g + 3, 'compromiso', { snap: false })[0].text, '120'); // sin ajuste: solo lo seleccionado
+});
+test('sugerencias: compromiso, hecho y denuncia en frases completas', () => {
+  const sug = suggestExtracts({ segments: S1, marks: [] });
+  const kinds = Object.fromEntries(sug.map((x) => [x.kind, x.text]));
+  assert.ok(kinds.compromiso?.startsWith('Buenos días, nos comprometemos'));
+  assert.ok(Object.values(kinds).some((t) => t.includes('3.5 millones')));
+  assert.ok(kinds.denuncia?.includes('nunca nos han respondido'));
+  assert.equal(suggestExtracts({ segments: S1, marks: marksFromGlobal(S1, 0, 5, 'cita') }).some((x) => x.kind === 'compromiso'), false);
+});
+test('frase larga sin puntuación se parte en un límite de trozo', () => {
+  const segs = Array.from({ length: 12 }, (_, i) => ({ start: i * 4, end: i * 4 + 4, text: ' una dos tres cuatro cinco seis siete ocho nueve diez' + (i % 3 === 2 ? ',' : '') }));
+  const { sentences } = splitSentences(segs, { maxWords: 40 });
+  assert.ok(sentences.length >= 3);
+  assert.ok(sentences.every((s) => s.text.split(/\s+/).length <= 60));
 });
 
 test('CSV: escapa comillas y neutraliza fórmulas', () => {
